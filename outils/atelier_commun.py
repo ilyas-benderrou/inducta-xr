@@ -222,6 +222,61 @@ def materiau(nom, couleur, rugosite=0.5, metal=0.0, emission=None, force_emissio
     return m
 
 
+def materiau_texture(nom, image_couleur, image_normale=None, rugosite=0.5, metal=0.0,
+                     force_normale=1.0):
+    """Matériau avec texture de couleur (+ carte de normales) ; exporté tel quel en glTF."""
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes.get("Principled BSDF")
+    p.inputs["Roughness"].default_value = rugosite
+    p.inputs["Metallic"].default_value = metal
+    img = bpy.data.images.load(str(image_couleur), check_existing=True)
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = img
+    nt.links.new(tc.outputs["Color"], p.inputs["Base Color"])
+    if image_normale:
+        imn = bpy.data.images.load(str(image_normale), check_existing=True)
+        imn.colorspace_settings.name = 'Non-Color'
+        tn = nt.nodes.new("ShaderNodeTexImage")
+        tn.image = imn
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = force_normale
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], p.inputs["Normal"])
+    return m
+
+
+def uv_bm(bm, fonction, nom="UVMap"):
+    """Écrit des UV par coin de face : fonction(face, sommet) -> (u, v)."""
+    uv = bm.loops.layers.uv.get(nom) or bm.loops.layers.uv.new(nom)
+    for f in bm.faces:
+        for l in f.loops:
+            l[uv].uv = fonction(f, l.vert)
+    return uv
+
+
+def uv_cylindre(bm, v_de_z, theta0=0.0, echelle_y=1.0, nom="UVMap"):
+    """UV cylindriques : u = (θ − θ0) / 360° ; v = v_de_z(z). Couture à θ0, gérée face par face."""
+    uv = bm.loops.layers.uv.get(nom) or bm.loops.layers.uv.new(nom)
+    for f in bm.faces:
+        cx = sum(v.co.x for v in f.verts) / len(f.verts)
+        cy = sum(v.co.y for v in f.verts) / len(f.verts) / echelle_y
+        uc = ((math.degrees(math.atan2(cy, cx)) - theta0) % 360) / 360
+        for l in f.loops:
+            co = l.vert.co
+            if abs(co.x) < 1e-7 and abs(co.y) < 1e-7:
+                u = uc                       # pôle : on prend le centre de la face
+            else:
+                u = ((math.degrees(math.atan2(co.y / echelle_y, co.x)) - theta0) % 360) / 360
+                if u - uc > 0.5:
+                    u -= 1
+                elif uc - u > 0.5:
+                    u += 1
+            l[uv].uv = (u, v_de_z(co.z))
+    return uv
+
+
 def srgb(hexa):
     """'#AABBCC' -> couleur linéaire (Blender travaille en linéaire)."""
     hexa = hexa.lstrip('#')
@@ -245,7 +300,7 @@ def triangles(objs=None):
     return total, detail
 
 
-def exporter_glb(chemin, racine):
+def exporter_glb(chemin, racine, jpeg=True):
     chemin = Path(chemin)
     chemin.parent.mkdir(parents=True, exist_ok=True)
     for o in bpy.context.scene.objects:
@@ -258,7 +313,9 @@ def exporter_glb(chemin, racine):
         filepath=str(chemin), export_format='GLB', use_selection=True,
         export_apply=True, export_yup=True, export_materials='EXPORT',
         export_texcoords=True, export_normals=True, export_cameras=False,
-        export_lights=False, export_extras=False)
+        export_lights=False, export_extras=False,
+        export_image_format='JPEG' if jpeg else 'AUTO', export_jpeg_quality=88,
+        export_image_quality=88)
     return chemin
 
 
@@ -270,16 +327,16 @@ def compter_glb(chemin):
 
 
 # ---------------------------------------------------------------- rendu
-def studio(cible=(0, 0, 0.3), sol=True, fond=(0.93, 0.91, 0.87)):
+def studio(cible=(0, 0, 0.3), sol=True, fond=(0.50, 0.47, 0.42)):
     sc = bpy.context.scene
     moteurs = [e.identifier for e in sc.render.bl_rna.properties['engine'].enum_items]
     sc.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in moteurs else 'BLENDER_EEVEE_NEXT'
     sc.render.resolution_x = 1200
     sc.render.resolution_y = 1200
     sc.render.film_transparent = False
-    sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Medium High Contrast' if 'AgX - Medium High Contrast' in [
-        i.identifier for i in sc.view_settings.bl_rna.properties['look'].enum_items] else 'None'
+    # 'Standard' = comme A-Frame / three.js par défaut (pas de tone mapping) : couleurs fidèles
+    sc.view_settings.view_transform = 'Standard'
+    sc.view_settings.look = 'None'
     try:
         sc.eevee.taa_render_samples = 64
         sc.eevee.use_shadows = True
@@ -290,7 +347,7 @@ def studio(cible=(0, 0, 0.3), sol=True, fond=(0.93, 0.91, 0.87)):
     w.use_nodes = True
     bg = w.node_tree.nodes.get("Background")
     bg.inputs[0].default_value = (*fond, 1)
-    bg.inputs[1].default_value = 0.6
+    bg.inputs[1].default_value = 0.45
 
     def lumiere(nom, typ, loc, energie, taille, couleur=(1, 1, 1)):
         L = bpy.data.lights.new(nom, typ)
@@ -305,13 +362,13 @@ def studio(cible=(0, 0, 0.3), sol=True, fond=(0.93, 0.91, 0.87)):
         ob.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
         return ob
 
-    lumiere("cle", 'AREA', (1.6, -1.8, 1.9), 260, 1.6, (1.0, 0.96, 0.9))
-    lumiere("douce", 'AREA', (-2.0, -1.0, 1.2), 90, 2.5, (0.9, 0.95, 1.0))
-    lumiere("contre", 'AREA', (0.2, 2.0, 1.6), 160, 1.2)
+    lumiere("cle", 'AREA', (1.6, -1.8, 1.9), 150, 1.6, (1.0, 0.96, 0.9))
+    lumiere("douce", 'AREA', (-2.0, -1.0, 1.2), 60, 2.5, (0.9, 0.95, 1.0))
+    lumiere("contre", 'AREA', (0.2, 2.0, 1.6), 110, 1.2)
     if sol:
         bm = bmesh.new()
         bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=6)
-        m = materiau("sol_studio", fond, rugosite=0.8)
+        m = materiau("sol_studio", tuple(c * 0.45 for c in fond), rugosite=0.8)
         objet_bm("_sol_studio", bm, m, lisse=False)
 
 

@@ -21,7 +21,10 @@ Nœuds pour l'animation (noms exacts dans le GLB) :
   bras_g, bras_d   PIVOTS des épaules → saluer, montrer
   levitation       anneau + propulseur sous le robot (flotter = position Y)
 
-Couleurs : gris clair + bleu doux ; un seul accent : orange (antenne + emblème « 3 phases »).
+Couleurs : gris clair + bleu doux ; un seul accent : orange (antenne, emblème « 3 phases », gilet).
+Textures (plastique, gilet de sécurité, « INDUCTA » dans le dos, usure) : lancer d'abord
+  python atelier_robot_textures.py
+Elles sont mises dans le GLB en JPEG. Dimensions et UV partagées : atelier_robot_params.py.
 """
 import math
 import sys
@@ -31,8 +34,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bmesh  # noqa: E402
 from mathutils import Vector, Matrix  # noqa: E402
 import atelier_commun as C  # noqa: E402
+import atelier_robot_params as P  # noqa: E402
+from atelier_robot_params import ECHELLE_Y, PROFIL_BAS, PROFIL_HAUT, rayon_buste  # noqa: E402
 
-ECHELLE_Y = 0.88          # buste un peu aplati d'avant en arrière
+TEXTURES = C.RACINE / "05_assets_3d" / "atelier" / "textures" / "robot"
 SEG = 64                  # segments des formes de révolution
 
 
@@ -93,24 +98,70 @@ def aplatir_y(bm, f=ECHELLE_Y):
     return bm
 
 
-def rayon_buste(z):
-    """Rayon du buste (avant aplatissement) à la hauteur z, par interpolation du profil."""
-    for (r0, z0), (r1, z1) in zip(PROFIL_HAUT, PROFIL_HAUT[1:]):
-        if z0 <= z <= z1:
-            return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
-    return 0.0
+def bm_gilet(n_col=48, n_lig=6):
+    """Gilet de sécurité : coque autour du buste, ouverte en V devant, emmanchures en U.
+    Grille (colonne s, ligne t) → les bords du V sont nets ; UV : voir atelier_robot_params."""
+    bm = bmesh.new()
+    uvs = {}
+    grille = []
+    zb, zh = P.GILET_Z_BAS, P.GILET_Z_HAUT
+    for li in range(n_lig + 1):
+        t = li / n_lig
+        z_lin = zb + t * (zh - zb)
+        ta = -90 + P.demi_v(z_lin)
+        tb = 270 - P.demi_v(z_lin)
+        rang = []
+        for ci in range(n_col + 1):
+            th = ta + (tb - ta) * ci / n_col
+            z = zb + t * (P.z_haut_gilet(th % 360) - zb)
+            r = rayon_buste(z) + P.GILET_ECART
+            a = math.radians(th)
+            vert = bm.verts.new((r * math.cos(a), r * math.sin(a) * ECHELLE_Y, z))
+            uvs[vert] = ((th + 90) / 360, (z - zb) / (zh - zb))
+            rang.append(vert)
+        grille.append(rang)
+    for li in range(n_lig):
+        for ci in range(n_col):
+            bm.faces.new((grille[li][ci], grille[li][ci + 1], grille[li + 1][ci + 1], grille[li + 1][ci]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    for f in bm.faces:                  # normales vers l'extérieur
+        if f.normal.dot(f.calc_center_median().to_2d().to_3d()) < 0:
+            f.normal_flip()
+    C.uv_bm(bm, lambda f, v: uvs[v])
+    return bm
 
 
-PROFIL_BAS = [(0.0, 0.092), (0.035, 0.095), (0.068, 0.104), (0.094, 0.119), (0.113, 0.139),
-              (0.125, 0.162), (0.131, 0.190)]
-PROFIL_HAUT = [(0.131, 0.190), (0.132, 0.205), (0.130, 0.230), (0.125, 0.255), (0.116, 0.279),
-               (0.103, 0.299), (0.085, 0.315), (0.060, 0.326), (0.030, 0.331), (0.0, 0.332)]
+def uv_tete(ob):
+    """UV de la coque de tête : 6 cases (3 × 2) selon la normale dominante (voir params)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.normal_update()
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        n = f.normal
+        k = max(range(3), key=lambda i: abs(n[i]))
+        axe = ("+" if n[k] > 0 else "-") + "XYZ"[k]
+        ci, li = P.CASES_TETE[axe]
+        for l in f.loops:
+            a, b = P.uv_tete(axe, *l.vert.co)
+            a = min(max(a, 0.002), 0.998)
+            b = min(max(b, 0.002), 0.998)
+            l[uv].uv = ((ci + a) / 3, (li + b) / 2)
+    bm.to_mesh(ob.data)
+    bm.free()
 
 
 def construire():
     C.scene_vide()
 
-    # -- matériaux (peu nombreux, sans texture)
+    # -- matériaux : couleurs simples + 3 matériaux texturés (buste, gilet, tête)
+    T = TEXTURES
+    buste_m = C.materiau_texture("robot_buste", T / "buste_couleur.png", T / "buste_normale.png",
+                                 rugosite=0.42)
+    gilet_m = C.materiau_texture("robot_gilet", T / "gilet_couleur.png", T / "gilet_normale.png",
+                                 rugosite=0.85)
+    tete_m = C.materiau_texture("robot_tete", T / "tete_couleur.png", T / "tete_normale.png",
+                                rugosite=0.38)
     gris = C.materiau("robot_gris_clair", C.srgb("#E8EBF0"), rugosite=0.38)
     bleu = C.materiau("robot_bleu_doux", C.srgb("#6E9FDC"), rugosite=0.42)
     fonce = C.materiau("robot_gris_fonce", C.srgb("#5D6673"), rugosite=0.5, metal=0.3)
@@ -126,9 +177,23 @@ def construire():
     robot = C.vide("robot")
 
     # -- buste : haut gris + bas bleu + ceinture sombre
-    corps = C.objet_bm("corps", aplatir_y(C.bm_tour(PROFIL_HAUT, SEG)), gris, robot)
-    C.objet_bm("corps_bas", aplatir_y(C.bm_tour(PROFIL_BAS, SEG)), bleu, corps)
-    bm = C.bm_tore(0.1315, 0.0065, SEG, 6)
+    bm = aplatir_y(C.bm_tour(PROFIL_HAUT, SEG))
+    C.uv_cylindre(bm, P.v_buste, 0.0, ECHELLE_Y)
+    corps = C.objet_bm("corps", bm, buste_m, robot)
+    bm = aplatir_y(C.bm_tour(PROFIL_BAS, SEG))
+    C.uv_cylindre(bm, P.v_buste, 0.0, ECHELLE_Y)
+    C.objet_bm("corps_bas", bm, buste_m, corps)
+
+    # -- gilet de sécurité (tissu orange, bandes réfléchissantes, « INDUCTA » dans le dos)
+    gilet = C.objet_bm("gilet", bm_gilet(), gilet_m, corps)
+    so = gilet.modifiers.new("epaisseur", 'SOLIDIFY')
+    so.thickness = P.GILET_EPAISSEUR
+    so.offset = 1.0
+    so.use_rim = True
+    C.appliquer_modifs(gilet)
+    C.lissage(gilet, 60)
+
+    bm = C.bm_tore(0.1315, 0.0065, SEG, 5)
     bmesh.ops.translate(bm, vec=(0, 0, 0.190), verts=bm.verts)
     C.objet_bm("ceinture", aplatir_y(bm), fonce, corps)
     bm = C.bm_cylindre(0.034, 0.05, 28)
@@ -138,23 +203,11 @@ def construire():
     bmesh.ops.translate(bm, vec=(0, 0, 0.327), verts=bm.verts)
     C.objet_bm("col", bm, bleu, corps)
 
-    # -- trappe dans le dos (3 fentes d'aération)
-    z_d = 0.245
-    y_dos = rayon_buste(z_d) * ECHELLE_Y
-    trappe = C.objet_bm("trappe_dos", bm_rect_arrondi(0.100, 0.066, 0.016, 0.012, 5), bleu, corps,
-                        loc=(0, y_dos - 0.001, z_d))
-    C.lissage(trappe, 50)
-    for k, dz in enumerate((-0.017, 0.0, 0.017)):
-        C.objet_bm(f"fente_{k + 1}", bm_rect_arrondi(0.062, 0.0075, 0.0037, 0.004, 3), ecran_m,
-                   trappe, loc=(0, 0.0065, dz))
-
     # -- emblème « 3 phases » sur la poitrine (3 arcs décalés de 120°)
     z_e = 0.238
     y_surf = -rayon_buste(z_e) * ECHELLE_Y
     bm = C.bm_cylindre(0.034, 0.012, 32, axe='Y')
     embleme = C.objet_bm("embleme", bm, bleu, corps, loc=(0, y_surf + 0.004, z_e))
-    C.biseau(embleme, 0.003, 1)
-    C.lissage(embleme)
     for k, centre in enumerate((90, 210, 330)):
         pts = []
         for i in range(9):
@@ -166,8 +219,9 @@ def construire():
     # -- tête (pivot au cou)
     tete = C.vide("tete", robot, loc=(0, 0, 0.345))
     HZ = 0.108                                    # centre de la coque au-dessus du pivot
-    coque = C.objet_bm("tete_coque", C.bm_boite(0.27, 0.205, 0.195), gris, tete, loc=(0, 0, HZ))
-    C.biseau(coque, 0.068, 8)
+    coque = C.objet_bm("tete_coque", C.bm_boite(*P.TETE_DIM), tete_m, tete, loc=(0, 0, HZ))
+    C.biseau(coque, P.TETE_BISEAU, 8)
+    uv_tete(coque)
     C.lissage(coque, 50)
 
     y_face = -0.205 / 2
@@ -196,10 +250,8 @@ def construire():
 
     # oreilles (disques latéraux) + antenne
     for cote, s in (("g", -1), ("d", 1)):
-        o = C.objet_bm(f"oreille_{cote}", C.bm_cylindre(0.046, 0.026, 32, axe='X'), bleu, tete,
+        o = C.objet_bm(f"oreille_{cote}", C.bm_cylindre(P.OREILLE_R, 0.026, 32, axe='X'), bleu, tete,
                        loc=(s * 0.131, 0.004, HZ))
-        C.biseau(o, 0.004, 1)
-        C.lissage(o)
         C.objet_bm(f"oreille_{cote}_centre", C.bm_cylindre(0.024, 0.012, 24, axe='X'), gris, o,
                    loc=(s * 0.015, 0, 0))
     ant = C.vide("antenne", tete, loc=(0.052, 0.01, HZ + 0.090))
@@ -228,7 +280,7 @@ def construire():
     C.objet_bm("propulseur", C.bm_cylindre(0.046, 0.018, 32, rayon2=0.038), fonce, lev,
                loc=(0, 0, 0.090))
     C.objet_bm("propulseur_lumiere", C.bm_cylindre(0.030, 0.004, 24), lum, lev, loc=(0, 0, 0.0795))
-    C.objet_bm("anneau_levitation", C.bm_tore(0.072, 0.0055, 40, 6), lum, lev, loc=(0, 0, 0.040))
+    C.objet_bm("anneau_levitation", C.bm_tore(0.072, 0.0055, 32, 6), lum, lev, loc=(0, 0, 0.040))
 
     return robot
 
