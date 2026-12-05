@@ -10,6 +10,18 @@
   const V3 = THREE.Vector3;
   const BLEU = '#1f5d99', ENCRE = '#1d232b';
 
+  // Familles de pièces : couleur des pastilles de numéros et de la liste (pas des pièces 3D).
+  // Couleurs douces, claires sur fond sombre, texte foncé dessus ; le jaune reste réservé au survol.
+  const FAMILLES = [
+    { nom: 'Stator', couleur: '#8ab8e6', pieces: ['P08', 'P09', 'P10'] },
+    { nom: 'Rotor', couleur: '#8fd3ae', pieces: ['P01', 'P04', 'P05', 'P06', 'P07'] },
+    { nom: 'Paliers', couleur: '#bfa9e6', pieces: ['P02', 'P03', 'P11', 'P12'] },
+    { nom: 'Branchement et refroidissement', couleur: '#eeaac8', pieces: ['P13', 'P14', 'P15', 'P16', 'P17', 'P18'] }
+  ];
+  const AUTRES = { nom: 'Autres (fixations, entrefer)', couleur: '#c3ccd5' };
+  const famille = id => FAMILLES.find(f => f.pieces.includes(id)) || AUTRES;
+  const TEXTE_PASTILLE = '#11161d';
+
   /* ------------------------------------------------------------------ */
   /* Réglages                                                            */
   /* ------------------------------------------------------------------ */
@@ -89,8 +101,16 @@
       const fs = o.fs || Math.round(H * 0.42);
       g.font = '600 ' + fs + 'px Arial, sans-serif';
       g.fillStyle = etat.desact ? '#9aa3ab' : '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const L = wrap(g, etat.texte, W - 30), lh = fs * 1.15;
-      L.forEach((l, i) => g.fillText(l, W / 2, H / 2 + (i - (L.length - 1) / 2) * lh + 2));
+      let x0 = 0;
+      if (o.puce) {                                  // pastille de couleur (famille) avec le numéro, à gauche
+        const rp = H * 0.32, cx = 14 + rp + H * 0.06;
+        g.beginPath(); g.arc(cx, H / 2, rp, 0, 2 * Math.PI); g.fillStyle = o.puce; g.fill();
+        g.font = 'bold ' + fs + 'px Arial, sans-serif'; g.fillStyle = TEXTE_PASTILLE; g.fillText(o.num, cx, H / 2 + 2);
+        g.font = '600 ' + fs + 'px Arial, sans-serif'; g.fillStyle = etat.desact ? '#9aa3ab' : '#ffffff';
+        x0 = cx + rp;
+      }
+      const L = wrap(g, etat.texte, W - 30 - x0), lh = fs * 1.15;
+      L.forEach((l, i) => g.fillText(l, (W + x0) / 2, H / 2 + (i - (L.length - 1) / 2) * lh + 2));
     });
     m.userData.bouton = true; m.userData.action = action; m.userData.etat = etat;
     m.userData.continu = !!o.continu;
@@ -271,12 +291,23 @@
       const fond = panneau(1.34, 0.86, 1400, (g, W, H) => {
         rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(10,18,30,0.94)'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();
         g.fillStyle = '#4da3ff'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('Liste des pièces', W / 2, 74);
+        // légende des couleurs (même taille de texte que les boutons de la liste)
+        const fam = FAMILLES.concat([AUTRES]), fl = 22, rp = 9, esp = 34;
+        g.font = '600 ' + fl + 'px Arial, sans-serif'; g.textBaseline = 'middle';
+        const larg = fam.map(f => 2 * rp + 8 + g.measureText(f.nom).width);
+        let x = (W - larg.reduce((a, b) => a + b, 0) - esp * (fam.length - 1)) / 2;
+        fam.forEach((f, i) => {
+          g.beginPath(); g.arc(x + rp, 118, rp, 0, 2 * Math.PI); g.fillStyle = f.couleur; g.fill();
+          g.fillStyle = '#dfe6ee'; g.textAlign = 'left'; g.fillText(f.nom, x + 2 * rp + 8, 119);
+          x += larg[i] + esp;
+        });
       });
+      fond.userData.redraw();                        // (manquait : le fond, le titre et la légende n'étaient jamais dessinés)
       fond.position.z = -0.01; this.liste.add(fond);
       const items = this.data.pieces;
       items.forEach((p, i) => {
         const col = i % 4, lig = Math.floor(i / 4);
-        const b = ajout(bouton((p.num === '+' ? '+' : p.num) + ' · ' + p.name, 0.305, 0.095, 'piece:' + p.id, { fs: 46 }), this.liste);
+        const b = ajout(bouton(p.name, 0.305, 0.095, 'piece:' + p.id, { fs: 46, puce: famille(p.id).couleur, num: p.num === '+' ? '+' : p.num }), this.liste);
         b.position.set((col - 1.5) * 0.318, 0.24 - lig * 0.108, 0);
       });
       const fermer = ajout(bouton('Fermer la liste', 0.3, 0.075, 'liste', { couleur: 'rgba(90,30,30,0.92)' }), this.liste);
@@ -458,8 +489,9 @@
         const gr = P.it.gr, p = this.pieces[gr.id], pos = surArc(P.phi, P.rb, P.yb);
         const b = panneau(E.badge, E.badge, 160, (g, W, H, survol) => {
           g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 6, 0, 2 * Math.PI);
-          g.fillStyle = survol ? '#f2b632' : 'rgba(16,38,66,0.95)'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
-          g.fillStyle = survol ? '#11161d' : '#fff'; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillStyle = survol ? '#f2b632' : famille(gr.id).couleur; g.fill();      // couleur de la famille, jaune au regard
+          g.lineWidth = survol ? 14 : 7; g.strokeStyle = survol ? '#ffffff' : 'rgba(17,22,29,0.85)'; g.stroke();
+          g.fillStyle = TEXTE_PASTILLE; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
           g.fillText(p.num === '+' ? '+' : p.num, W / 2, H / 2 + 4);
         });
         b.userData.redraw(false);
