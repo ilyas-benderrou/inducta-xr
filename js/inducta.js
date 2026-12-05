@@ -18,61 +18,11 @@
     fusePiece: 1.8,           // s de regard pour choisir une pièce
     repeatDelai: 0.35,        // s avant qu'un bouton « continu » (rotation, zoom) agisse
     dureeEclate: 3.2,         // s pour ouvrir / fermer le moteur
-    tailleInspect: 0.18,      // m : taille de la pièce dans la zone d'inspection (à côté du moteur)
-    zoomMax: 2,               // zoom maxi de la pièce inspectée (au-delà, elle cache le moteur)
-    posInspect: new V3(-0.25, 1.24, -0.92),   // recalculée par disposition()
-    vitRot: 1.6               // rad/s
+    tailleInspect: 0.34,      // m : taille de la pièce dans la zone d'inspection
+    posInspect: new V3(0, 1.5, -0.78),
+    vitRot: 1.6,              // rad/s
+    autoRot: 0.35             // rad/s quand on ne touche à rien
   };
-  const Q0 = new THREE.Quaternion(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), AXE_Y = new V3(0, 1, 0);
-
-  /* ------------------------------------------------------------------ */
-  /* Disposition en arc : chaque panneau est placé par (angle horizontal, */
-  /* angle vertical, distance) autour de la tête et tourné vers elle.     */
-  /* ------------------------------------------------------------------ */
-  const TETE = new V3(0, 1.6, 0), D2R = Math.PI / 180;
-  function surArc(obj, lacet, tangage, d) {          // lacet > 0 : à droite ; tangage > 0 : en haut (degrés)
-    const cp = Math.cos(tangage * D2R);
-    obj.position.set(TETE.x + Math.sin(lacet * D2R) * cp * d, TETE.y + Math.sin(tangage * D2R) * d, TETE.z - Math.cos(lacet * D2R) * cp * d);
-    obj.lookAt(TETE);
-  }
-  // décale un panneau vers le centre pour que son bord reste dans le champ (A = demi-champ utile, degrés)
-  function lacetDansChamp(lacet, demiLargeur, d, A) {
-    const lim = Math.max(0, A - Math.atan(demiLargeur / d) / D2R);
-    return Math.min(lim, Math.max(-lim, lacet));
-  }
-  // distance mini pour qu'un panneau centré tienne dans le champ
-  const distPourTenir = (demiLargeur, A, dMin) => Math.max(dMin, demiLargeur / Math.tan(A * D2R));
-
-  /* ------------------------------------------------------------------ */
-  /* Vue de présentation de chaque pièce inspectée : la pièce arrive      */
-  /* DROITE, face à l'apprenant, sans inclinaison.                       */
-  /* face = direction du modèle (repère glTF) tournée vers l'apprenant,   */
-  /* haut = direction du modèle tournée vers le haut.                     */
-  /* Repère du modèle : X = axe du moteur (+X côté ventilateur), Y = haut, */
-  /* +Z = côté de la plaque signalétique.                                */
-  /* ------------------------------------------------------------------ */
-  const VUES = {
-    profil: { face: [0, 0, 1], haut: [0, 1, 0] },    // de côté, axe horizontal
-    arriere: { face: [1, 0, 0], haut: [0, 1, 0] },   // de face, côté ventilateur
-    avant: { face: [-1, 0, 0], haut: [0, 1, 0] },    // de face, côté accouplement
-    dessus: { face: [0, 1, 0], haut: [0, 0, -1] },   // vue de dessus (repères U1… lisibles)
-    plaque: { face: [0, 0.2588, 0.9659], haut: [0, 0.9659, -0.2588] }   // normale de la plaque (165°)
-  };
-  const VUE_PIECE = {
-    P01: 'dessus', P02: 'avant', P03: 'avant', P04: 'profil', P05: 'arriere', P06: 'profil', P07: 'arriere',
-    P08: 'arriere', P09: 'profil', P10: 'profil', P11: 'arriere', P12: 'arriere', P13: 'arriere', P14: 'arriere',
-    P15: 'profil', P16: 'dessus', P17: 'dessus', P18: 'plaque', PV: 'profil', E: 'arriere'
-  };
-  // rotation qui amène la vue choisie face à la direction « versTete » (horizontale), haut en haut
-  // morceaux qui ne comptent pas pour la taille d'inspection (sinon la pièce paraît minuscule)
-  const HORS_MESURE = { P15: ['P15_07'] };   // câble d'alimentation (21 cm, sort vers l'avant)
-  function quatVue(nom, versTete) {
-    const v = VUES[nom] || VUES.profil;
-    const zs = new V3().fromArray(v.face).normalize(), ys = new V3().fromArray(v.haut).normalize(), xs = new V3().crossVectors(ys, zs);
-    const zt = versTete.clone().setY(0).normalize(), yt = new V3(0, 1, 0), xt = new V3().crossVectors(yt, zt);
-    const Ms = new THREE.Matrix4().makeBasis(xs, ys, zs), Mt = new THREE.Matrix4().makeBasis(xt, yt, zt);
-    return new THREE.Quaternion().setFromRotationMatrix(Mt.multiply(Ms.transpose()));
-  }
 
   /* ------------------------------------------------------------------ */
   /* Outils canvas                                                       */
@@ -251,11 +201,6 @@
       this.construireBadges();
       this.construireEntrefer();
       this.etat = 'monte'; this.majUI();
-      this.prechargerDessins();
-      // nouvelle taille d'écran (rotation du téléphone, fenêtre) → on refait la disposition
-      const redispo = () => setTimeout(() => this.disposition(), 150);
-      window.addEventListener('resize', redispo);
-      window.addEventListener('orientationchange', redispo);
       document.getElementById('chargement').textContent = 'Moteur chargé : ' + ordre.length + ' groupes de pièces (' + data.pieces.length + ' fiches).';
       ['b-3d', 'b-casque', 'b-xr'].forEach(id => (document.getElementById(id).disabled = false));
       if (navigator.xr && navigator.xr.isSessionSupported) {
@@ -288,9 +233,10 @@
         g.fillStyle = '#ffffff'; g.font = '40px Arial, sans-serif';
         wrap(g, texte, W - 80).slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 140 + i * 50));
       }));
+      this.info.position.set(0, 2.1, -1.8);
 
-      // rangée principale (sous le moteur) — positions : disposition()
-      this.rangee = new THREE.Group(); sc.add(this.rangee);
+      // rangée principale (sous le moteur)
+      this.rangee = new THREE.Group(); this.rangee.position.set(0, 0.95, -1.0); this.rangee.rotation.x = -0.42; sc.add(this.rangee);
       const defs = [['ouvrir', 'Ouvrir le moteur'], ['liste', 'Liste des pièces'], ['entrefer', 'Entrefer'], ['centre', 'Recentrer'], ['quitter', 'Quitter le casque']];
       this.bPrincipaux = {};
       defs.forEach((d, i) => {
@@ -308,7 +254,7 @@
       this.etiquette.visible = false; this.etiquette.renderOrder = 10; this.etiquette.material.depthTest = false; sc.add(this.etiquette);
 
       // liste des pièces
-      this.liste = new THREE.Group(); this.liste.visible = false; sc.add(this.liste);
+      this.liste = new THREE.Group(); this.liste.position.set(0, 1.5, -1.0); this.liste.visible = false; sc.add(this.liste);
       const fond = panneau(1.34, 0.86, 1400, (g, W, H) => {
         rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(10,18,30,0.94)'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();
         g.fillStyle = '#4da3ff'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('Liste des pièces', W / 2, 74);
@@ -326,81 +272,29 @@
       // ---- interface d'inspection ----
       this.ui = new THREE.Group(); this.ui.visible = false; sc.add(this.ui);
       this.pivot = new THREE.Group(); sc.add(this.pivot);
-      // disque sombre derrière la pièce inspectée : elle se détache des pièces du moteur éclaté
-      this.fondPiece = new THREE.Group(); this.ui.add(this.fondPiece);
-      this.fondPiece.add(new THREE.Mesh(new THREE.CircleGeometry(0.15, 48),
-        new THREE.MeshBasicMaterial({ color: 0x3a4d68, transparent: true, opacity: 0.6, depthWrite: false })));
-      this.fondPiece.add(new THREE.Mesh(new THREE.RingGeometry(0.147, 0.153, 48),
-        new THREE.MeshBasicMaterial({ color: 0x4da3ff, transparent: true, opacity: 0.8 })));
       this.fiche = panneau(0.52, 0.62, 1024, (g, W, H, p) => this.dessinerFiche(g, W, H, p));
-      this.ui.add(this.fiche);
+      this.fiche.position.set(-0.6, 1.5, -0.93); this.fiche.rotation.y = 0.5; this.ui.add(this.fiche);
       this.cadreDessin = new THREE.Mesh(new THREE.PlaneGeometry(0.645, 0.43), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-      this.ui.add(this.cadreDessin);
+      this.cadreDessin.position.set(0.62, 1.53, -0.93); this.cadreDessin.rotation.y = -0.5; this.ui.add(this.cadreDessin);
+      this.posDessin = { p: this.cadreDessin.position.clone(), r: -0.5 };
       this.animCanvas = document.createElement('canvas'); this.animCanvas.width = 1200; this.animCanvas.height = 800;
       this.animTex = new THREE.CanvasTexture(this.animCanvas); this.animTex.colorSpace = THREE.SRGBColorSpace;
-      const texMessage = (msg, coul) => {
+      this.videTex = (() => {
         const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d');
-        g.fillStyle = '#fbf8f1'; g.fillRect(0, 0, 600, 400); g.fillStyle = coul || '#55606b'; g.font = '30px Arial'; g.textAlign = 'center';
-        g.fillText(msg, 300, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-      };
-      this.videTex = texMessage('Pas de dessin pour ce groupe');
-      this.chargeTex = texMessage('Chargement du dessin…', BLEU);
-      this.erreurTex = texMessage('Dessin introuvable', '#b03a2e');
+        g.fillStyle = '#fbf8f1'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#55606b'; g.font = '30px Arial'; g.textAlign = 'center';
+        g.fillText('Pas de dessin pour ce groupe', 300, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+      })();
 
-      this.rangeeI = new THREE.Group(); this.ui.add(this.rangeeI);
+      this.rangeeI = new THREE.Group(); this.rangeeI.position.set(0, 1.2, -0.74); this.rangeeI.rotation.x = -0.5; this.ui.add(this.rangeeI);
       [['◀', 'rg'], ['▲', 'rh'], ['▼', 'rb'], ['▶', 'rd'], ['−', 'zm'], ['+', 'zp']].forEach((d, i) => {
         const b = ajout(bouton(d[0], 0.088, 0.072, d[1], { continu: true, fs: 50 }), this.rangeeI);
         b.position.set((i - 3.5) * 0.1, 0, 0);
       });
       this.bRetour = ajout(bouton('Retour', 0.2, 0.072, 'retour', { couleur: 'rgba(90,30,30,0.92)' }), this.rangeeI);
       this.bRetour.position.set(0.34, 0, 0);
-      this.rangeeD = new THREE.Group(); this.ui.add(this.rangeeD);
-      this.bGrand = ajout(bouton('Agrandir le dessin', 0.25, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.135, 0, 0);
-      this.bAnim = ajout(bouton('Animation', 0.25, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.135, 0, 0);
-      this.disposition();
-    },
-
-    /* ---------------- disposition : tout doit tenir dans le champ visible ---------------- */
-    demiChamp() {
-      // demi-angle horizontal réellement visible (degrés) : écran entier en mode 3D, une moitié en mode casque
-      const sc = this.el;
-      if (sc.renderer && sc.renderer.xr.isPresenting) return 45;
-      const cv = sc.canvas, w = (cv && cv.clientWidth) || window.innerWidth, h = (cv && cv.clientHeight) || window.innerHeight;
-      const asp = (w / Math.max(1, h)) * (sc.systems.stereo.actif ? 0.5 : 1);
-      const vfov = ((sc.camera && sc.camera.fov) || 75) * D2R;
-      return Math.atan(Math.tan(vfov / 2) * asp) / D2R;
-    },
-    disposition() {
-      if (!this.info) return;
-      // A = demi-champ utile (marge de 3°). Écran large : on reste groupé (40° maxi).
-      // Écran très étroit (téléphone en portrait, mode 3D) : on ne descend pas sous 28°
-      // pour garder le texte lisible ; on glisse alors pour regarder sur les côtés.
-      const A = clamp(this.demiChamp() - 3, 28, 40); this.A = A;
-      const atanD = (x, d) => Math.atan(x / d) / D2R;
-      // bandeau d'information (en haut)
-      // Le moteur éclaté occupe la bande −2° … −29° (sous le regard) : en inspection, rien ne descend
-      // sous −2° au centre, sauf la rangée ◀ ▲ ▼ ▶ (tout en bas, sous les pièces).
-      const dInfo = distPourTenir(0.775, A, 1.8);
-      surArc(this.info, 0, 30.2, dInfo);
-      // rangée principale (sous la vue) et liste des pièces (au centre)
-      const dRang = distPourTenir(0.715, A - 1, 1.0);
-      surArc(this.rangee, 0, -32, dRang);
-      surArc(this.liste, 0, -4, distPourTenir(0.67, A - 1, 1.0));
-      // inspection : fiche à gauche, dessin à droite (boutons du dessin AU-DESSUS du dessin),
-      // la pièce au centre, entre les deux, à hauteur des yeux (au-dessus du moteur éclaté)
-      const dF = 1.1, dD = 1.15;
-      const lacF = -(A - atanD(0.26, dF)), lacD = A - atanD(0.3225, dD);
-      surArc(this.fiche, lacF, 7, dF);
-      this.posDessin = { lacet: lacD, tangage: 11, d: dD };
-      const bordF = lacF + atanD(0.26, dF), bordD = lacD - atanD(0.3225, dD);   // bords intérieurs
-      const dI = 0.95, lacI = (bordF + bordD) / 2, tanI = 6;
-      this.trouPiece = bordD - bordF;                                             // largeur libre (degrés)
-      surArc(this.pivotRepere || (this.pivotRepere = new THREE.Object3D()), lacI, tanI, dI);
-      R.posInspect.copy(this.pivotRepere.position);
-      surArc(this.fondPiece, lacI, tanI, dI + 0.14);
-      this.fondPiece.scale.setScalar(Math.min(1, Math.tan((this.trouPiece / 2 - 0.5) * D2R) * (dI + 0.14) / 0.153));
-      surArc(this.rangeeI, lacetDansChamp(-14, 0.41, 0.95, A), -31, 0.95);
-      this.placerDessin(this.grand);
+      this.rangeeD = new THREE.Group(); this.rangeeD.position.set(0.6, 1.245, -0.85); this.rangeeD.rotation.set(-0.3, -0.5, 0, 'YXZ'); this.ui.add(this.rangeeD);
+      this.bGrand = ajout(bouton('Agrandir le dessin', 0.29, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.17, 0, 0);
+      this.bAnim = ajout(bouton('Animation', 0.29, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.17, 0, 0);
     },
 
     construireBadges() {
@@ -451,7 +345,7 @@
         c.fillStyle = '#3fb7ff'; c.font = 'bold 58px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText('entrefer (épaisseur exagérée)', W / 2, H / 2 + 3);
       });
-      lab.userData.redraw(); lab.position.set(0, 0.15, 0); lab.rotation.y = Math.PI / 2; g.add(lab);   // lisible en vue « arrière » (axe face à soi)
+      lab.userData.redraw(); lab.position.set(0, 0.15, 0); g.add(lab);
       g.visible = false; this.el.object3D.add(g); this.entrefer = g;
     },
 
@@ -520,7 +414,6 @@
         if (this.wakeLock) { this.wakeLock.release().catch(() => {}); this.wakeLock = null; }
         if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       }
-      this.disposition();
       this.majUI();
     },
     recentrer() {
@@ -546,10 +439,8 @@
         });
       };
       if (sc.canvas) pret(); else sc.addEventListener('renderstart', pret);
-      // on n'intercepte jamais les touches tapées dans un champ de texte (chatbot…)
-      const champTexte = e => { const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
       window.addEventListener('keydown', e => {
-        if (this.etat === 'chargement' || champTexte(e)) return;
+        if (this.etat === 'chargement') return;
         const k = e.key;
         if (k === 'Enter' || k === ' ' || k === 'NumpadEnter') { this.activer(); e.preventDefault(); }
         else if (k === 'Escape' || k === 'Backspace') { this.retourOuFermer(); e.preventDefault(); }
@@ -586,7 +477,7 @@
       }
       const T = this.touches || {};
       if (T.ArrowLeft) ax -= 1; if (T.ArrowRight) ax += 1; if (T.ArrowUp) ay -= 1; if (T.ArrowDown) ay += 1;
-      if ((ax || ay) && this.insp) { this.insp.ry += ax * R.vitRot * dt; this.insp.rx += ay * R.vitRot * dt; }
+      if ((ax || ay) && this.insp) { this.insp.ry += ax * R.vitRot * dt; this.insp.rx += ay * R.vitRot * dt; this.insp.auto = 0; }
     },
 
     /* ---------------- survol / regard ---------------- */
@@ -668,15 +559,15 @@
       if (this.etat === 'inspect') this.action('retour');
       else if (this.listeOuverte) this.action('liste');
     },
-    rotPas(a) { if (!this.insp) return; const s = 0.45;
+    rotPas(a) { if (!this.insp) return; const s = 0.45; this.insp.auto = 0;
       if (a === 'rg') this.insp.ry -= s; if (a === 'rd') this.insp.ry += s; if (a === 'rh') this.insp.rx -= s; if (a === 'rb') this.insp.rx += s; },
-    zoomPas(f) { if (this.insp) this.insp.zoom = clamp(this.insp.zoom * f, 0.45, R.zoomMax); },
+    zoomPas(f) { if (this.insp) this.insp.zoom = clamp(this.insp.zoom * f, 0.45, 3.2); },
     continu(a, dt) {
       if (!this.insp) return;
-      const v = R.vitRot * dt;
+      const v = R.vitRot * dt; this.insp.auto = 0;
       if (a === 'rg') this.insp.ry -= v; if (a === 'rd') this.insp.ry += v; if (a === 'rh') this.insp.rx -= v; if (a === 'rb') this.insp.rx += v;
-      if (a === 'zp') this.insp.zoom = clamp(this.insp.zoom * (1 + 0.8 * dt), 0.45, R.zoomMax);
-      if (a === 'zm') this.insp.zoom = clamp(this.insp.zoom / (1 + 0.8 * dt), 0.45, R.zoomMax);
+      if (a === 'zp') this.insp.zoom = clamp(this.insp.zoom * (1 + 0.8 * dt), 0.45, 3.2);
+      if (a === 'zm') this.insp.zoom = clamp(this.insp.zoom / (1 + 0.8 * dt), 0.45, 3.2);
     },
 
     inspecter(id) {
@@ -690,25 +581,16 @@
         obj = this.entrefer; obj.visible = true; obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.scale.setScalar(1);
         c.set(0, 1.47, -1.2); box.setFromObject(obj); box.getSize(s); this.pivot.position.copy(c); this.pivot.add(obj);
       } else {
-        const gr = this.groupes[id]; obj = gr.obj;
-        // la pièce est présentée ASSEMBLÉE (ses morceaux reviennent à leur place) : on mesure dans cet état
-        const avant = gr.noeuds.map(n => n.o.position.clone());
-        gr.noeuds.forEach(n => n.o.position.copy(n.base));
+        obj = this.groupes[id].obj;
         sc.updateMatrixWorld(true);
-        box.makeEmpty();
-        for (const n of gr.noeuds) if (!(HORS_MESURE[id] || []).includes(n.o.name)) box.expandByObject(n.o);
-        box.getCenter(c); box.getSize(s);
-        gr.noeuds.forEach((n, i) => n.o.position.copy(avant[i]));
-        sc.updateMatrixWorld(true);
+        box.setFromObject(obj); box.getCenter(c); box.getSize(s);
         this.pivot.position.copy(c); this.pivot.quaternion.identity(); this.pivot.scale.setScalar(1); this.pivot.updateMatrixWorld(true);
         this.sauve = { obj, parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone(), sca: obj.scale.clone() };
         this.pivot.attach(obj);
         this.surligner(id, false);
       }
       const dim = Math.max(s.x, s.y, s.z) || 0.1;
-      const versTete = TETE.clone().sub(R.posInspect);
-      this.insp = { id, obj, de: c.clone(), k: 0, sens: 1, s1: R.tailleInspect / dim, rx: 0, ry: 0, zoom: 1, zone: !!p.zone,
-        qVue: quatVue(VUE_PIECE[id], versTete), droite: new V3(0, 1, 0).cross(versTete.setY(0).normalize()) };
+      this.insp = { id, obj, de: c.clone(), k: 0, sens: 1, s1: R.tailleInspect / dim, rx: 0.25, ry: -0.5, zoom: 1, auto: 1, zone: !!p.zone };
       this.pivot.quaternion.identity();
       this.etat = 'inspect';
       this.fiche.userData.redraw(p);
@@ -728,7 +610,6 @@
       else {
         const S = this.sauve; S.parent.add(S.obj);
         S.obj.position.copy(S.pos); S.obj.quaternion.copy(S.quat); S.obj.scale.copy(S.sca);
-        this.appliquerEclate(this.t);          // les morceaux du groupe reprennent leur place dans l'éclaté
       }
       this.insp = null; this.etat = this.cible ? 'eclate' : 'monte';
       this.majUI();
@@ -737,22 +618,11 @@
       const mat = this.cadreDessin.material;
       if (!p.drawing) { mat.map = this.videTex; mat.needsUpdate = true; return; }
       if (this.textures[p.id]) { mat.map = this.textures[p.id]; mat.needsUpdate = true; return; }
-      mat.map = this.chargeTex; mat.needsUpdate = true;
-      const actuel = () => this.insp && this.insp.id === p.id && !this.anim;
+      mat.map = this.videTex; mat.needsUpdate = true;
       new THREE.TextureLoader().load(p.drawing, t => {
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.textures[p.id] = t;
-        if (actuel()) { mat.map = t; mat.needsUpdate = true; }
-      }, undefined, err => {
-        console.warn('dessin introuvable :', p.drawing, err);
-        if (actuel()) { mat.map = this.erreurTex; mat.needsUpdate = true; }   // pas mis en cache : on réessaiera
+        if (this.insp && this.insp.id === p.id && !this.anim) { mat.map = t; mat.needsUpdate = true; }
       });
-    },
-    prechargerDessins() {
-      // met les PNG dans le cache du navigateur, un par un, sans créer de texture
-      // (19 textures 1200 × 800 en mémoire graphique ≈ 100 Mo : trop pour un téléphone)
-      const urls = this.data.pieces.map(p => p.drawing).filter(Boolean);
-      const suivant = i => { if (i < urls.length) fetch(urls[i]).then(r => r.blob()).catch(() => {}).then(() => suivant(i + 1)); };
-      setTimeout(() => suivant(0), 1500);
     },
     basculerAnim() {
       if (!this.insp) return;
@@ -762,18 +632,11 @@
     },
     basculerGrand() { this.grand = !this.grand; this.placerDessin(this.grand); },
     placerDessin(grand) {
-      const d = this.cadreDessin, A = this.A || 36, atanD = (x, dd) => Math.atan(x / dd) / D2R;
-      if (grand) {                                   // dessin agrandi au centre, le plus grand possible
-        // (le bandeau d'information est masqué : les boutons passent au-dessus du dessin)
-        const k = 1.7, dG = distPourTenir(0.3225 * k, A - 1, 0.9);
-        d.scale.setScalar(k); surArc(d, 0, 0, dG);
-        surArc(this.rangeeD, 0, atanD(0.215 * k, dG) + 3.5, dG - 0.08);
-      } else {
-        const P = this.posDessin;
-        d.scale.setScalar(1); surArc(d, P.lacet, P.tangage, P.d);
-        const dR = P.d - 0.05;
-        surArc(this.rangeeD, lacetDansChamp(P.lacet, 0.265, dR, A), P.tangage + atanD(0.215, P.d) + 2.2, dR);
-      }
+      const d = this.cadreDessin;
+      if (grand) { d.position.set(0, 1.55, -0.86); d.rotation.set(0, 0, 0); d.scale.setScalar(1.7);
+        this.rangeeD.position.set(0, 1.13, -0.78); this.rangeeD.rotation.set(-0.45, 0, 0, 'YXZ'); }
+      else { d.position.copy(this.posDessin.p); d.rotation.set(0, this.posDessin.r, 0); d.scale.setScalar(1);
+        this.rangeeD.position.set(0.6, 1.245, -0.85); this.rangeeD.rotation.set(-0.3, -0.5, 0, 'YXZ'); }
     },
 
     /* ---------------- interface : textes et visibilités ---------------- */
@@ -787,7 +650,6 @@
       this.rangee.visible = this.etat !== 'inspect';
       this.liste.visible = this.listeOuverte && this.etat !== 'inspect';
       this.ui.visible = this.etat === 'inspect';
-      if (!this.ui.visible) this.info.visible = true;
       this.badges && (this.badges.visible = this.etat === 'eclate' && this.t === 1 && !this.listeOuverte);
       this.reticule.visible = regard;
       if (this.ui.visible && this.insp) {
@@ -796,8 +658,7 @@
         this.bAnim.userData.set('texte', this.anim ? 'Voir le dessin 2D' : 'Animation : ' + (a ? window.INDUCTA_ANIM.titres[a] : ''));
         this.bGrand.userData.set('texte', this.grand ? 'Réduire le dessin' : 'Agrandir le dessin');
         this.bGrand.userData.set('desact', false);
-        this.info.visible = !this.grand;
-        this.fiche.visible = !this.grand; this.pivot.visible = !this.grand; this.fondPiece.visible = !this.grand; this.rangeeI.visible = !this.grand;
+        this.fiche.visible = !this.grand; this.pivot.visible = !this.grand; this.rangeeI.visible = !this.grand;
       }
       const choix = regard ? 'garde le regard dessus (ou appuie sur le bouton)' : 'clique ou touche';
       let titre = 'INDUCTA — Comprendre le moteur asynchrone', txt;
@@ -868,14 +729,10 @@
         I.k = clamp(I.k + I.sens * dt / 0.7, 0, 1);
         const e = ease(I.k);
         this.pivot.position.lerpVectors(I.de, R.posInspect, e);
+        if (I.auto && I.sens > 0) I.ry += R.autoRot * dt * Math.min(1, I.auto += dt * 0.2);
         const sc = 1 + (I.s1 * I.zoom - 1) * e;
         this.pivot.scale.setScalar(sc);
-        const gr = !I.zone && this.groupes[I.id];
-        if (gr) for (const n of gr.noeuds) n.o.position.copy(n.base).addScaledVector(n.d, 1 - e);
-        // vue droite (qVue), puis les rotations de l'apprenant : ◀ ▶ autour de la verticale,
-        // ▲ ▼ autour de l'axe horizontal face à lui ; « Retour » : on revient vers la position dans le moteur
-        QA.setFromAxisAngle(AXE_Y, I.ry).multiply(QB.setFromAxisAngle(I.droite, I.rx)).multiply(I.qVue);
-        this.pivot.quaternion.slerpQuaternions(Q0, QA, e);
+        this.pivot.rotation.set(I.rx * e, I.ry * e, 0, 'YXZ');
         if (I.sens < 0 && I.k === 0) this.finInspection();
       }
       // animation pédagogique

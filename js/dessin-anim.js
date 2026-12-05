@@ -107,10 +107,10 @@
     texte(g, '⊙ / ⊗ : courant qui sort / entre dans la barre', 890, 250, 22, ENCRE, 'center');
     texte(g, 'Flèche rouge : champ tournant (ns)', 890, 300, 22, ROUGE, 'center', true);
     texte(g, 'Flèche noire : rotor (n), toujours un peu en retard', 890, 336, 22, ENCRE, 'center', true);
-    texte(g, 'Courants induits + champ → forces → couple moteur', 880, 410, 21, BLEU, 'center', true);
+    texte(g, 'Courants induits + champ → forces → couple moteur', 890, 410, 24, BLEU, 'center', true);
     texte(g, 'Glissement : g = (ns − n) / ns', 890, 490, 26, ENCRE, 'center', true);
-    texte(g, 'Plaque du modèle : n = 1450 tr/min, ns = 1500 tr/min', 890, 530, 21, '#55606b', 'center');
-    texte(g, '→ g = 50 / 1500 ≈ 3,3 %', 890, 566, 24, ENCRE, 'center', true);
+    texte(g, 'Plaque du modèle : n = 1440 tr/min, ns = 1500 tr/min', 890, 530, 21, '#55606b', 'center');
+    texte(g, '→ g = 60 / 1500 = 4 %', 890, 566, 24, ENCRE, 'center', true);
     texte(g, '(à l\'écran, le retard est exagéré pour être visible)', 890, 620, 19, '#55606b', 'center');
     pied(g, w, h, 'Animation pédagogique INDUCTA — provisoire, à valider par Pr. Najah');
   }
@@ -138,20 +138,17 @@
       const N = [560, 400];
       enroul(330, 210, N[0], N[1], 0, '230 V'); enroul(330, 400, N[0], N[1], 1, '230 V'); enroul(330, 590, N[0], N[1], 2, '230 V');
       g.fillStyle = ENCRE; g.beginPath(); g.arc(N[0], N[1], 9, 0, 2 * Math.PI); g.fill();
-      texte(g, 'point neutre', N[0] + 16, N[1] + 34, 19, '#55606b', 'left');
-      texte(g, '(W2-U2-V2)', N[0] + 16, N[1] + 56, 19, '#55606b', 'left');
+      texte(g, 'point neutre (barrette W2-U2-V2)', N[0] + 20, N[1] + 46, 19, '#55606b', 'left');
       texte(g, 'Chaque enroulement : 400 / √3 ≈ 230 V', 880, 300, 26, ENCRE, 'center', true);
     } else {
       const A = [330, 210], B = [330, 590], C = [620, 400];
       g.strokeStyle = ENCRE; g.lineWidth = 4; g.beginPath(); g.moveTo(330, 400); g.lineTo(620, 400); g.stroke();
       enroul(A[0], A[1], C[0], C[1], 0, '400 V'); enroul(C[0], C[1], B[0], B[1], 1, '400 V'); enroul(B[0], B[1], A[0], A[1], 2, '400 V');
-      texte(g, 'Chaque enroulement : 400 V', 880, 300, 26, ROUGE, 'center', true);
-      texte(g, '⚠ Pour CE moteur : 400 V au lieu de 230 V', 880, 336, 22, ROUGE, 'center', true);
-      texte(g, '→ surchauffe, bobinage détruit', 880, 366, 22, ROUGE, 'center', true);
+      texte(g, 'Chaque enroulement : 400 V', 880, 300, 26, ENCRE, 'center', true);
     }
-    texte(g, 'Plaque du modèle : Δ 230 V / Y 400 V', 880, 420, 24, BLEU, 'center', true);
-    texte(g, '→ chaque enroulement supporte 230 V', 880, 458, 22, BLEU, 'center');
-    texte(g, '→ sur un réseau 400 V : couplage ÉTOILE', 880, 496, 22, BLEU, 'center', true);
+    texte(g, 'Plaque du modèle : Δ 400 V / Y 690 V', 880, 400, 24, BLEU, 'center', true);
+    texte(g, '→ les enroulements supportent 400 V', 880, 440, 22, BLEU, 'center');
+    texte(g, '→ sur un réseau 400 V : couplage TRIANGLE', 880, 480, 22, BLEU, 'center', true);
     texte(g, '(l\'image change toutes les 5 secondes)', 880, 560, 19, '#55606b', 'center');
     pied(g, w, h, 'Animation pédagogique INDUCTA — provisoire, à valider par Pr. Najah');
   }

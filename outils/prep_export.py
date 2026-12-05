@@ -1,6 +1,6 @@
 import os
 import bpy, bmesh, json, math
-from mathutils import Vector, Matrix
+from mathutils import Vector
 bpy.ops.wm.open_mainfile(filepath=os.path.abspath('moteur_B_eclate.blend'))
 ROWS = {r['name']: r for r in json.load(open('objets.json'))}
 
@@ -8,7 +8,7 @@ ROWS = {r['name']: r for r in json.load(open('objets.json'))}
 G = {
  'P01': ['Clavette'],
  'P02': ['Flasque côté accouplement'],
- 'P03': [n for n in ROWS if n.startswith('6205')],
+ 'P03': [n for n in ROWS if n.startswith('6308')],
  'P04': ['Arbre'],
  'P05': ['Rotor – paquet de tôles'],
  'P06': [],   # barres (découpe de la cage)
@@ -18,7 +18,7 @@ G = {
          'Têtes de bobines', 'Séparateurs de phases', 'Cordelettes de frettage', 'Fils de sortie (6)',
          'Gaines de sortie', 'Manchons repères', 'Repères imprimés U1…W2', 'Cosses serties (6)'],
  'P10': ['Carcasse', 'Anneau de levage M10', 'Bouchons de purge (2)'],
- 'P11': [n for n in ROWS if n.startswith('6204')],
+ 'P11': [n for n in ROWS if n.startswith('6208')],
  'P12': ['Flasque côté ventilateur'],
  'P13': ['Ventilateur', 'Vis de serrage du ventilateur'],
  'P14': ['Capot de ventilateur', 'Vis du capot 1', 'Vis du capot 2', 'Vis du capot 3'],
@@ -27,7 +27,7 @@ G = {
          'Conducteur noir (L2)', 'Conducteur gris (L3)', 'Conducteur vert-jaune (PE)', 'Cosses du câble (4)',
          'Vis de fixation de la boîte (4)', 'Vis du couvercle (4)'],
  'P16': ['Plaque à bornes', 'Goujons de bornes en laiton (6)', 'Rondelles de bornes (6)', 'Écrous de bornes (6)', 'Vis de terre (PE)'],
- 'P17': ['Barrettes de couplage (étoile)'],
+ 'P17': ['Barrettes de couplage (triangle)'],
  'P18': ['Plaque signalétique', 'Rivets de plaque (4)'],
 }
 used = set(n for v in G.values() for n in v) | {"Cage d'écureuil (barres + anneaux)"}
@@ -47,108 +47,6 @@ for n in ROWS:
         ev = o.evaluated_get(dg)
         me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
         o.modifiers.clear(); o.data = me
-
-# --- 2 bis. capot de ventilateur refait pour la VR ------------------------------
-# Le capot d'origine (tôle réellement perforée, 26 700 triangles) devient une « masse bleue »
-# une fois allégé. On le remplace par : jupe cylindrique en tôle (bourrelet avant, arrondi
-# arrière) + face arrière plate dont la grille est une TEXTURE ALPHA (trous ronds en anneaux
-# concentriques, 6 nervures radiales, moyeu plein — comme le dessin P14). Les 3 vis sont gardées.
-import numpy as np
-def capot_vr():
-    o = bpy.data.objects['Capot de ventilateur']
-    W = o.matrix_world.copy(); Wi = W.inverted()
-    x0, x1, R, f, t, N = 0.1335, 0.2350, 0.1292, 0.012, 0.0015, 48
-    rd = R - f                                   # rayon de la face arrière plate
-    # profil fermé (x, r) : extérieur de l'avant vers l'arrière, puis intérieur de l'arrière vers l'avant
-    ext = [(x0, R), (x0 + 0.018, R), (x0 + 0.021, R + 0.0016), (x0 + 0.024, R + 0.0016), (x0 + 0.027, R), (x1 - f, R)]   # bourrelet derrière les vis
-    ext += [(x1 - f + f * math.sin(a), R - f + f * math.cos(a)) for a in [k * math.pi / 12 for k in range(1, 7)]]
-    fi = f - t
-    inn = [(x1 - f + fi * math.sin(a), R - f + fi * math.cos(a)) for a in [k * math.pi / 12 for k in range(6, 0, -1)]]
-    inn += [(x1 - f, R - t), (x0 + 0.027, R - t), (x0 + 0.024, R + 0.0016 - t), (x0 + 0.021, R + 0.0016 - t), (x0 + 0.018, R - t), (x0, R - t)]
-    prof = ext + inn
-    bm = bmesh.new()
-    rings = []
-    for k in range(N):
-        a = 2 * math.pi * k / N
-        rings.append([bm.verts.new(Wi @ Vector((x, r * math.cos(a), r * math.sin(a)))) for (x, r) in prof])
-    for k in range(N):
-        A, B = rings[k], rings[(k + 1) % N]
-        for i in range(len(prof)):
-            j = (i + 1) % len(prof)                  # le profil est fermé (bord avant compris)
-            fa = bm.faces.new((A[i], A[j], B[j], B[i])); fa.material_index = 0; fa.smooth = True
-    # face arrière (disque, double face) avec UV pour la texture de grille
-    xd = x1 - t / 2
-    c = bm.verts.new(Wi @ Vector((xd, 0, 0)))
-    bord = [bm.verts.new(Wi @ Vector((xd, rd * math.cos(2 * math.pi * k / N), rd * math.sin(2 * math.pi * k / N)))) for k in range(N)]
-    uv = bm.loops.layers.uv.new('UVMap')
-    for k in range(N):
-        fa = bm.faces.new((c, bord[k], bord[(k + 1) % N])); fa.material_index = 1; fa.smooth = False
-        for lp in fa.loops:
-            p = W @ lp.vert.co                     # u = Y (droite vu de l'arrière), v = Z (haut)
-            lp[uv].uv = (0.5 + p.y / (2 * rd), 0.5 + p.z / (2 * rd))
-    bmesh.ops.recalc_face_normals(bm, faces=[fa for fa in bm.faces if fa.material_index == 0])
-    me = bpy.data.meshes.new('Capot VR'); bm.to_mesh(me); bm.free()
-    # texture de la grille (alpha = 0 dans les trous)
-    S = 1024
-    yy, xx = np.mgrid[0:S, 0:S]
-    X = (xx + 0.5) / S * 2 - 1; Y = (yy + 0.5) / S * 2 - 1          # ligne 0 = bas de l'image (convention Blender)
-    rr = np.hypot(X, Y); th = np.arctan2(Y, X)
-    bleu = np.array([14, 82, 140]) / 255; clair = np.array([34, 108, 168]) / 255; fonce = np.array([8, 52, 96]) / 255
-    col = np.empty((S, S, 3)); col[:] = bleu; al = np.ones((S, S))
-    px = 2.0 / S
-    angles = [math.pi / 2 + k * math.pi / 3 for k in range(6)]
-    for ang in angles:                       # nervures embouties (fentes arrondies, plus claires)
-        ux, uy = math.cos(ang), math.sin(ang)
-        s_ = np.clip(X * ux + Y * uy, 0.22, 0.90)
-        d = np.hypot(X - s_ * ux, Y - s_ * uy)
-        m = d < 0.030; col[m] = clair
-        col[(d >= 0.030) & (d < 0.030 + 2.5 * px)] = fonce
-    col[(rr > 0.185) & (rr < 0.185 + 2.5 * px)] = fonce        # bord du moyeu
-    rt = 0.022; trous = []
-    for k in range(10):                      # trous ronds en anneaux concentriques
-        r = 0.27 + 0.062 * k
-        n = int(2 * math.pi * r / 0.062)
-        for i in range(n):
-            a = 2 * math.pi * (i + 0.5 * (k % 2)) / n
-            if min(abs((a - g + math.pi) % (2 * math.pi) - math.pi) for g in angles) * r < 0.030 + rt + 0.012: continue
-            cx, cy = r * math.cos(a), r * math.sin(a); trous.append((round(cx, 5), round(cy, 5)))
-            i0 = int((cy + 1) / 2 * S); j0 = int((cx + 1) / 2 * S); w = int(rt / px) + 4
-            sl = (slice(max(0, i0 - w), i0 + w), slice(max(0, j0 - w), j0 + w))
-            d = np.hypot(X[sl] - cx, Y[sl] - cy)
-            al[sl] = np.minimum(al[sl], np.clip((d - rt) / px + 0.5, 0, 1))
-            anneau = (d >= rt) & (d < rt + 2 * px); col[sl][anneau] = fonce
-    al[rr > 0.995] = 1.0
-    # mêmes paramètres pour le dessin 2D P14 (make_drawings.py) : unités du modèle HD, rayons de grille / rd
-    vis = []
-    for k in (1, 2, 3):
-        ov = bpy.data.objects['Vis du capot %d' % k]
-        c3 = sum((ov.matrix_world @ Vector(b) for b in ov.bound_box), Vector()) / 8
-        vis.append({'x': round(c3.x, 5), 'angle_deg': round(math.degrees(math.atan2(c3.z, c3.y)), 1)})
-    json.dump({'x0': x0, 'x1': x1, 'R': R, 'f': f, 't': t, 'rd': rd, 'profil_ext': ext, 'profil_int': inn,
-               'nervures_deg': [round(math.degrees(g), 1) for g in angles], 'nervure_demi_largeur': 0.030,
-               'nervure_r': [0.22, 0.90], 'moyeu_r': 0.185, 'trou_r': rt, 'trous': trous, 'vis': vis},
-              open('capot.json', 'w'), indent=1)
-    img = bpy.data.images.new('capot_grille', S, S, alpha=True)
-    img.pixels.foreach_set(np.dstack([col, al]).astype(np.float32).ravel())
-    img.filepath_raw = os.path.abspath('capot_grille.png'); img.file_format = 'PNG'; img.save(); img.pack()
-    # matériaux : tôle d'acier peinte bleue (aspect métal) ; grille = même tôle + texture alpha (MASK)
-    def tole(nom, tex=None):
-        m = bpy.data.materials.new(nom); m.use_nodes = True; m.use_backface_culling = False
-        nt = m.node_tree; nt.nodes.clear()
-        p = nt.nodes.new('ShaderNodeBsdfPrincipled'); out = nt.nodes.new('ShaderNodeOutputMaterial')
-        p.inputs['Base Color'].default_value = (((14 / 255 + 0.055) / 1.055) ** 2.4, ((82 / 255 + 0.055) / 1.055) ** 2.4, ((140 / 255 + 0.055) / 1.055) ** 2.4, 1)
-        p.inputs['Metallic'].default_value = 0.45; p.inputs['Roughness'].default_value = 0.38
-        if tex:
-            ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = tex
-            rnd = nt.nodes.new('ShaderNodeMath'); rnd.operation = 'ROUND'
-            nt.links.new(ti.outputs['Color'], p.inputs['Base Color'])
-            nt.links.new(ti.outputs['Alpha'], rnd.inputs[0]); nt.links.new(rnd.outputs[0], p.inputs['Alpha'])
-        nt.links.new(p.outputs['BSDF'], out.inputs['Surface'])
-        return m
-    me.materials.append(tole("Tôle d'acier peinte (capot)")); me.materials.append(tole('Grille du capot (tôle perforée)', img))
-    avant = sum(len(p.vertices) - 2 for p in o.data.polygons)
-    o.data = me
-    print('capot VR : %d -> %d triangles' % (avant, sum(len(p.vertices) - 2 for p in me.polygons)))
 
 # --- 3. découper la cage : barres / anneaux ---------------------------------
 cage = bpy.data.objects["Cage d'écureuil (barres + anneaux)"]
@@ -187,7 +85,6 @@ del ROWS["Cage d'écureuil (barres + anneaux)"]
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('moteur_B_monte_hd.blend'), copy=True)
 json.dump({'G':G}, open('groupes.json','w'), ensure_ascii=False)
-capot_vr()   # après la sauvegarde HD : les dessins (sections.py) gardent le vrai capot perforé
 # --- 4. décimation ------------------------------------------------------------
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
 avant = sum(tris(bpy.data.objects[n]) for n in ROWS)
@@ -199,7 +96,6 @@ for n in ROWS:
     cible = (250 + 0.06 * t) if n in VIS else (600 + 0.11 * t)
     if n in ('Capot de ventilateur',): cible = 4500
     if n in ('Têtes de bobines',): cible = 5000
-    if n in ('Plaque signalétique',): cible = t   # texte gravé lisible (pas d'allègement)
     if t > cible * 1.15:
         bpy.context.view_layer.objects.active = o
         md = o.modifiers.new('Dec', 'DECIMATE'); md.ratio = cible / t; md.use_collapse_triangulate = True
@@ -223,7 +119,6 @@ for m in bpy.data.materials:
     b = [n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED']
     if not b: continue
     b = b[0]
-    if m.name.startswith(("Tôle d'acier peinte (capot)", 'Grille du capot')): continue   # déjà prêts (texture alpha)
     if m.name in FIX: col, met, rug = FIX[m.name]
     else:
         col = tuple(b.inputs['Base Color'].default_value[:3]); met = b.inputs['Metallic'].default_value
@@ -236,27 +131,11 @@ for m in bpy.data.materials:
     p.inputs['Roughness'].default_value = rug
     nt.links.new(p.outputs['BSDF'], out.inputs['Surface'])
 
-# --- 5 bis. taille réelle d'un 90L ----------------------------------------------
-# Le modèle a la forme d'un 132M (hauteur d'axe 132 mm). La plaque est celle d'un 90L (hauteur d'axe 90 mm) :
-# on réduit TOUT le moteur de K = 90/132 ≈ 0,68 (géométrie + positions monté / éclaté). Le .blend HD n'est pas touché.
-K = 0.68
-for n in ROWS:
-    o = bpy.data.objects[n]
-    if o.data.users > 1: o.data = o.data.copy()
-    mw = o.matrix_world.copy()
-    assert mw.determinant() > 0, n
-    loc, rot, sca = mw.decompose()
-    o.data.transform(Matrix.Diagonal((sca.x * K, sca.y * K, sca.z * K, 1.0)))
-    o.matrix_world = Matrix.Translation(loc * K) @ rot.to_matrix().to_4x4()
-    r = ROWS[n]; r['asm'] = [x * K for x in r['asm']]; r['exp'] = [x * K for x in r['exp']]
-bpy.context.view_layer.update()   # sinon bound_box garde l'ancienne taille
-print('échelle 90L : x%.2f' % K)
-
 # --- 6. renommer + hiérarchie : racine / groupes / maillages --------------
 C = bpy.context.scene.collection
 racine = bpy.data.objects.new('INDUCTA_moteur', None); C.objects.link(racine)
 def b2g(v): return [v[0], v[2], -v[1]]       # Blender Z-up -> glTF Y-up
-data = {'source': 'moteur_eclate/moteur_eclate.py (forme 132M ramenée à la taille 90L : ×0,68 ; plaque 1,5 kW Δ230/Y400, barrettes en étoile ; roulements 6205/6204 ZZ) — export INDUCTA', 'groupes': {}}
+data = {'source': 'moteur_eclate/moteur_eclate.py (IEC 132M, 4 kW) — export INDUCTA', 'groupes': {}}
 mn = Vector((1e9,)*3); mx = Vector((-1e9,)*3); mne = Vector((1e9,)*3); mxe = Vector((-1e9,)*3)
 for gid, noms in G.items():
     e = bpy.data.objects.new(gid, None); C.objects.link(e); e.parent = racine
@@ -283,12 +162,10 @@ data['decalage_eclate'] = [round(x, 5) for x in b2g(-(cene - cen))]
 data['taille_monte'] = [round(x, 4) for x in b2g(mx - mn)]
 data['taille_eclate'] = [round(x, 4) for x in b2g(mxe - mne)]
 # entrefer (rayons mesurés sur le modèle)
-data['entrefer'] = {'r_rotor_m': round(0.0676 * K, 4), 'r_alesage_stator_m': round(0.068 * K, 4), 'longueur_m': round(0.14 * K, 4),
+data['entrefer'] = {'r_rotor_m': 0.0676, 'r_alesage_stator_m': 0.068, 'longueur_m': 0.14,
                     'centre': [round(x, 5) for x in b2g(Vector((0, 0, 0)) - cen)]}
 for o in list(bpy.data.objects):
     if o.type not in ('MESH', 'EMPTY'): bpy.data.objects.remove(o)
-    elif o.type == 'MESH' and o.name != 'P14_00':
-        while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])   # UV seulement pour la grille du capot
 for coll in list(bpy.data.collections):
     bpy.data.collections.remove(coll)
 json.dump(data, open('eclate.json', 'w'), ensure_ascii=False, indent=1)

@@ -47,11 +47,6 @@
   const msgs = box.querySelector("#ind-msgs");
   const input = box.querySelector("#ind-in");
 
-  // Empêche les contrôles 3D (inducta.js) de capter Espace, Entrée, Retour arrière et flèches
-  ["keydown", "keyup", "keypress"].forEach((t) =>
-    input.addEventListener(t, (e) => e.stopPropagation())
-  );
-
   function ajouter(texte, classe) {
     const d = document.createElement("div");
     d.className = "ind-m " + classe;
