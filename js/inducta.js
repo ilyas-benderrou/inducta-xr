@@ -35,6 +35,14 @@
     posInspect: new V3(0, 1.5, -0.78),
     vitRot: 1.6,              // rad/s
     autoRot: 0.35,            // rad/s quand on ne touche à rien
+    barre: { bw: 0.185, pas: 0.198 },   // m : boutons du bas (largeur, écart centre à centre)
+    // pièce ouverte : az = angle (°) vu de l'œil, + à gauche ; d = distance horizontale (m) ; y = hauteur du centre (m)
+    inspect: {
+      fiche: { az: 28, d: 1.05, y: 1.5 },                   // bord intérieur juste à côté de la pièce (sans la cacher)
+      dessin: { az: -30, d: 1.05, y: 1.53 },
+      boutons: { y: 1.235, d: 0.74 },                       // ◀ ▲ ▼ ▶ − + Retour (sous la pièce)
+      grand: { y: 1.55, d: 0.86, echelle: 1.35, yBoutons: 1.19 } // dessin agrandi (au centre) : ≈ 1,65 × la taille normale, coins dans l'œil
+    },
     // vue éclatée : une rangée dans l'ordre de montage, posée sur un arc face à l'élève
     eclate: {
       rayon: 1.7,             // m : distance horizontale œil → milieu des pièces
@@ -71,6 +79,43 @@
     g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
     g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
   }
+  // petites icônes dessinées au trait (même rendu sur tous les téléphones, pas d'emoji)
+  function icone(g, nom, cx, cy, s, coul) {
+    const u = s / 2;
+    g.save(); g.translate(cx, cy);
+    g.strokeStyle = coul; g.fillStyle = coul; g.lineWidth = Math.max(3, s * 0.11); g.lineCap = 'round'; g.lineJoin = 'round';
+    const fleche = (x0, x1) => {                                  // trait horizontal + pointe en x1
+      const d = Math.sign(x1 - x0), p = u * 0.38;
+      g.beginPath(); g.moveTo(x0, 0); g.lineTo(x1, 0); g.moveTo(x1 - d * p, -p); g.lineTo(x1, 0); g.lineTo(x1 - d * p, p); g.stroke();
+    };
+    if (nom === 'ouvrir') { g.fillRect(-u * 0.16, -u * 0.5, u * 0.32, u); fleche(-u * 0.34, -u); fleche(u * 0.34, u); }
+    else if (nom === 'fermer') { g.fillRect(-u * 0.16, -u * 0.5, u * 0.32, u); fleche(-u, -u * 0.36); fleche(u, u * 0.36); }
+    else if (nom === 'liste') {
+      [-0.62, 0, 0.62].forEach(k => {
+        g.beginPath(); g.arc(-u * 0.78, k * u, u * 0.13, 0, 2 * Math.PI); g.fill();
+        g.beginPath(); g.moveTo(-u * 0.4, k * u); g.lineTo(u, k * u); g.stroke();
+      });
+    }
+    else if (nom === 'entrefer') {
+      g.beginPath(); g.arc(0, 0, u * 0.92, 0, 2 * Math.PI); g.stroke();
+      g.beginPath(); g.arc(0, 0, u * 0.5, 0, 2 * Math.PI); g.fill();
+    }
+    else if (nom === 'centre') {
+      const a = -0.3 * Math.PI, rc = u * 0.78, x = Math.cos(a) * rc, y = Math.sin(a) * rc, p = u * 0.42;
+      g.beginPath(); g.arc(0, 0, rc, a, a + 1.6 * Math.PI); g.stroke();
+      const tx = Math.sin(a), ty = -Math.cos(a), nx = Math.cos(a), ny = Math.sin(a);   // pointe dans le sens de la flèche
+      g.beginPath(); g.moveTo(x + tx * p, y + ty * p); g.lineTo(x + nx * p * 0.7, y + ny * p * 0.7); g.lineTo(x - nx * p * 0.7, y - ny * p * 0.7); g.closePath(); g.fill();
+    }
+    else if (nom === 'assistant') {
+      rr(g, -u, -u * 0.8, 2 * u, u * 1.3, u * 0.35); g.stroke();
+      g.beginPath(); g.moveTo(-u * 0.45, u * 0.5); g.lineTo(-u * 0.6, u * 0.98); g.lineTo(-u * 0.05, u * 0.5); g.stroke();
+      [-0.45, 0, 0.45].forEach(k => { g.beginPath(); g.arc(k * u, -u * 0.15, u * 0.12, 0, 2 * Math.PI); g.fill(); });
+    }
+    else if (nom === 'quitter') {
+      g.beginPath(); g.moveTo(-u * 0.72, -u * 0.72); g.lineTo(u * 0.72, u * 0.72); g.moveTo(u * 0.72, -u * 0.72); g.lineTo(-u * 0.72, u * 0.72); g.stroke();
+    }
+    g.restore();
+  }
   function panneau(w, h, px, dessin) {
     const c = document.createElement('canvas');
     c.width = px; c.height = Math.round(px * h / w);
@@ -88,13 +133,14 @@
   }
   function bouton(texte, w, h, action, o) {
     o = o || {};
-    const etat = { survol: false, progres: 0, desact: false, texte: texte };
+    const etat = { survol: false, progres: 0, desact: false, texte: texte, icone: o.icone || null, actif: false };
     const m = panneau(w, h, Math.round(560 * w / 0.26), function (g, W, H) {
       const r = H * 0.28;
       rr(g, 4, 4, W - 8, H - 8, r);
-      g.fillStyle = etat.desact ? 'rgba(60,66,74,0.85)' : (etat.survol ? (o.couleurSurvol || '#2f7fd0') : (o.couleur || 'rgba(16,38,66,0.92)'));
+      g.fillStyle = etat.desact ? 'rgba(60,66,74,0.85)' : (etat.survol ? (o.couleurSurvol || '#2f7fd0') :
+        (etat.actif ? 'rgba(31,93,153,0.95)' : (o.couleur || 'rgba(16,38,66,0.92)')));
       g.fill();
-      g.lineWidth = etat.survol ? 8 : 5; g.strokeStyle = etat.survol ? '#ffffff' : '#4da3ff'; g.stroke();
+      g.lineWidth = etat.survol ? 8 : 5; g.strokeStyle = etat.survol || etat.actif ? '#ffffff' : '#4da3ff'; g.stroke();
       if (etat.progres > 0) {
         g.save(); rr(g, 4, 4, W - 8, H - 8, r); g.clip();
         g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(4, 4, (W - 8) * etat.progres, H - 8); g.restore();
@@ -103,6 +149,12 @@
       g.font = '600 ' + fs + 'px Arial, sans-serif';
       g.fillStyle = etat.desact ? '#9aa3ab' : '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
       let x0 = 0;
+      if (etat.icone) {                              // icône + texte court, centrés ensemble sur une ligne
+        const s = fs, esp = fs * 0.3, tw = g.measureText(etat.texte).width, xa = (W - s - esp - tw) / 2;
+        icone(g, etat.icone, xa + s / 2, H / 2, s, g.fillStyle);
+        g.textAlign = 'left'; g.fillText(etat.texte, xa + s + esp, H / 2 + 2);
+        return;
+      }
       if (o.puce) {                                  // pastille de couleur (famille) avec le numéro, à gauche
         const rp = H * 0.32, cx = 14 + rp + H * 0.06;
         g.beginPath(); g.arc(cx, H / 2, rp, 0, 2 * Math.PI); g.fillStyle = o.puce; g.fill();
@@ -271,12 +323,10 @@
 
       // rangée principale (sous le moteur)
       this.rangee = new THREE.Group(); this.rangee.position.set(0, 0.95, -1.0); this.rangee.rotation.x = -0.42; sc.add(this.rangee);
-      const defs = [['ouvrir', 'Ouvrir le moteur'], ['liste', 'Liste des pièces'], ['entrefer', 'Entrefer'], ['centre', 'Recentrer'], ['quitter', 'Quitter le casque']];
+      // une petite icône + un texte court ; « Assistant » et « Quitter » seulement en mode casque (placés dans majUI)
+      const defs = [['ouvrir', 'Ouvrir'], ['liste', 'Liste'], ['entrefer', 'Entrefer'], ['centre', 'Recentrer'], ['assistant', 'Assistant'], ['quitter', 'Quitter']];
       this.bPrincipaux = {};
-      defs.forEach((d, i) => {
-        const b = ajout(bouton(d[1], 0.26, 0.085, d[0], { fs: 58 }), this.rangee);
-        b.position.set((i - 2) * 0.285, 0, 0); this.bPrincipaux[d[0]] = b;
-      });
+      defs.forEach(d => { this.bPrincipaux[d[0]] = ajout(bouton(d[1], R.barre.bw, 0.085, d[0], { fs: 58, icone: d[0] }), this.rangee); });
 
       // étiquette de survol
       this.etiquette = panneau(0.62, 0.085, 1100, (g, W, H, txt) => {
@@ -288,7 +338,8 @@
       this.etiquette.visible = false; this.etiquette.renderOrder = 10; this.etiquette.material.depthTest = false; sc.add(this.etiquette);
 
       // liste des pièces, rangée par famille : un bloc par famille, le nom de la famille au début du bloc
-      const L = { col: 0.27, px: 0.318, bw: 0.305, bh: 0.09, py: 0.1, gb: 0.012, tete: 0.105, marge: 0.015 };
+      // (lignes un peu plus serrées qu'avant : le bas de la liste ne touche plus la barre du bas)
+      const L = { col: 0.27, px: 0.318, bw: 0.305, bh: 0.085, py: 0.093, gb: 0.012, tete: 0.1, marge: 0.015 };
       const blocs = FAMILLES.concat([AUTRES]).map(f => ({ f, items: this.data.pieces.filter(p => famille(p.id) === f) })).filter(b => b.items.length);
       const nLig = blocs.reduce((s, b) => s + Math.ceil(b.items.length / 3), 0);
       const LW = 2 * L.marge + L.col + 3 * L.px, LH = L.tete + nLig * L.py + (blocs.length - 1) * L.gb + 2 * L.marge;
@@ -337,10 +388,9 @@
       this.ui = new THREE.Group(); this.ui.visible = false; sc.add(this.ui);
       this.pivot = new THREE.Group(); sc.add(this.pivot);
       this.fiche = panneau(0.52, 0.62, 1024, (g, W, H, p) => this.dessinerFiche(g, W, H, p));
-      this.fiche.position.set(-0.6, 1.5, -0.93); this.fiche.rotation.y = 0.5; this.ui.add(this.fiche);
+      this.ui.add(this.fiche);
       this.cadreDessin = new THREE.Mesh(new THREE.PlaneGeometry(0.645, 0.43), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-      this.cadreDessin.position.set(0.62, 1.53, -0.93); this.cadreDessin.rotation.y = -0.5; this.ui.add(this.cadreDessin);
-      this.posDessin = { p: this.cadreDessin.position.clone(), r: -0.5 };
+      this.ui.add(this.cadreDessin);
       this.animCanvas = document.createElement('canvas'); this.animCanvas.width = 1200; this.animCanvas.height = 800;
       this.animTex = new THREE.CanvasTexture(this.animCanvas); this.animTex.colorSpace = THREE.SRGBColorSpace;
       this.videTex = (() => {
@@ -349,16 +399,31 @@
         g.fillText('Pas de dessin pour ce groupe', 300, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
       })();
 
-      this.rangeeI = new THREE.Group(); this.rangeeI.position.set(0, 1.2, -0.74); this.rangeeI.rotation.x = -0.5; this.ui.add(this.rangeeI);
+      this.rangeeI = new THREE.Group(); this.rangeeI.rotation.x = -0.5; this.ui.add(this.rangeeI);
       [['◀', 'rg'], ['▲', 'rh'], ['▼', 'rb'], ['▶', 'rd'], ['−', 'zm'], ['+', 'zp']].forEach((d, i) => {
         const b = ajout(bouton(d[0], 0.088, 0.072, d[1], { continu: true, fs: 50 }), this.rangeeI);
         b.position.set((i - 3.5) * 0.1, 0, 0);
       });
       this.bRetour = ajout(bouton('Retour', 0.2, 0.072, 'retour', { couleur: 'rgba(90,30,30,0.92)' }), this.rangeeI);
-      this.bRetour.position.set(0.34, 0, 0);
-      this.rangeeD = new THREE.Group(); this.rangeeD.position.set(0.6, 1.245, -0.85); this.rangeeD.rotation.set(-0.3, -0.5, 0, 'YXZ'); this.ui.add(this.rangeeD);
-      this.bGrand = ajout(bouton('Agrandir le dessin', 0.29, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.17, 0, 0);
-      this.bAnim = ajout(bouton('Animation', 0.29, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.17, 0, 0);
+      this.bRetour.position.set(0.31, 0, 0);
+      this.rangeeD = new THREE.Group(); this.ui.add(this.rangeeD);
+      this.bGrand = ajout(bouton('Agrandir le dessin', 0.29, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.155, 0, 0);
+      this.bAnim = ajout(bouton('Animation', 0.29, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.155, 0, 0);
+      this.placerInspection();
+    },
+
+    // Pièce ouverte : la pièce au centre ; fiche à gauche, dessin (+ ses boutons) à droite, tournés vers l'élève.
+    // Regard droit devant = la pièce ; tête ≈ 20° à gauche = fiche entière ; ≈ 20° à droite = dessin entier.
+    placerInspection() {
+      const P = R.inspect, rad = Math.PI / 180;
+      const poser = (o, az, d, y) => { o.position.set(-d * Math.sin(az * rad), y, -d * Math.cos(az * rad)); o.rotation.set(0, az * rad, 0); };
+      poser(this.fiche, P.fiche.az, P.fiche.d, P.fiche.y);
+      poser(this.cadreDessin, P.dessin.az, P.dessin.d, P.dessin.y);
+      this.posDessin = { p: this.cadreDessin.position.clone(), r: P.dessin.az * rad };
+      const a = P.dessin.az * rad, d = P.dessin.d - 0.04;
+      this.posRangeeD = { p: new V3(-d * Math.sin(a), P.dessin.y - 0.29, -d * Math.cos(a)), r: a };
+      this.rangeeI.position.set(0, P.boutons.y, -P.boutons.d);
+      this.placerDessin(this.grand);
     },
 
     construireBadges() {
@@ -758,6 +823,7 @@
       else if (a === 'entrefer') { this.listeOuverte = false; this.inspecter('E'); }
       else if (a === 'centre') this.recentrer();
       else if (a === 'quitter') this.setStereo(false);
+      else if (a === 'assistant') { this.setStereo(false); if (window.INDUCTA_CHAT) window.INDUCTA_CHAT.ouvrir(); }   // il faut un clavier pour écrire
       else if (a.startsWith('piece:')) { this.listeOuverte = false; this.inspecter(a.slice(6)); }
       else if (a === 'retour') { if (this.grand) this.basculerGrand(); else this.fermerInspection(); }
       else if (a === 'grand') this.basculerGrand();
@@ -845,10 +911,11 @@
     basculerGrand() { this.grand = !this.grand; this.placerDessin(this.grand); },
     placerDessin(grand) {
       const d = this.cadreDessin;
-      if (grand) { d.position.set(0, 1.55, -0.86); d.rotation.set(0, 0, 0); d.scale.setScalar(1.7);
-        this.rangeeD.position.set(0, 1.13, -0.78); this.rangeeD.rotation.set(-0.45, 0, 0, 'YXZ'); }
+      const G = R.inspect.grand;
+      if (grand) { d.position.set(0, G.y, -G.d); d.rotation.set(0, 0, 0); d.scale.setScalar(G.echelle);
+        this.rangeeD.position.set(0, G.yBoutons, -G.d + 0.06); this.rangeeD.rotation.set(-0.45, 0, 0, 'YXZ'); }
       else { d.position.copy(this.posDessin.p); d.rotation.set(0, this.posDessin.r, 0); d.scale.setScalar(1);
-        this.rangeeD.position.set(0.6, 1.245, -0.85); this.rangeeD.rotation.set(-0.3, -0.5, 0, 'YXZ'); }
+        this.rangeeD.position.copy(this.posRangeeD.p); this.rangeeD.rotation.set(-0.3, this.posRangeeD.r, 0, 'YXZ'); }
     },
 
     /* ---------------- interface : textes et visibilités ---------------- */
@@ -856,9 +923,12 @@
       if (!this.info) return;
       const st = this.el.systems.stereo.actif, regard = this.mode === 'regard';
       const ouvert = this.cible === 1;
-      this.bPrincipaux.ouvrir.userData.set('texte', ouvert ? 'Fermer le moteur' : 'Ouvrir le moteur');
-      this.bPrincipaux.liste.userData.set('texte', this.listeOuverte ? 'Fermer la liste' : 'Liste des pièces');
-      this.bPrincipaux.quitter.visible = st;
+      const B = this.bPrincipaux;
+      B.ouvrir.userData.set('texte', ouvert ? 'Fermer' : 'Ouvrir'); B.ouvrir.userData.set('icone', ouvert ? 'fermer' : 'ouvrir');
+      B.liste.userData.set('actif', this.listeOuverte);           // liste ouverte : bouton allumé (on referme avec le même bouton)
+      B.assistant.visible = st; B.quitter.visible = st;           // en mode 3D, l'assistant reste le bouton HTML
+      const vis = Object.values(B).filter(b => b.visible);
+      vis.forEach((b, i) => b.position.set((i - (vis.length - 1) / 2) * R.barre.pas, 0, 0));
       this.rangee.visible = this.etat !== 'inspect';
       this.liste.visible = this.listeOuverte && this.etat !== 'inspect';
       this.ui.visible = this.etat === 'inspect';

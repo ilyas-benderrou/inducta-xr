@@ -68,6 +68,11 @@
     if (box.style.display === "flex") input.focus();
   });
 
+  // Utilisé par le bouton 3D « Assistant » du mode casque (inducta.js)
+  window.INDUCTA_CHAT = {
+    ouvrir() { box.style.display = "flex"; input.focus(); },
+  };
+
   box.querySelector("#ind-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const question = input.value.trim();

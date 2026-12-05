@@ -24,6 +24,8 @@ body.stereo #barre { display: none; }
 #sortie { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 25; display: none; width: 34px; height: 34px;
   border-radius: 17px; border: 0; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 16px; }
 body.stereo #sortie { display: block; }
+/* mode casque : l'assistant HTML cacherait l'œil droit → remplacé par le bouton 3D « Assistant » de la barre */
+body.stereo #ind-btn, body.stereo #ind-box { display: none !important; }
 #paysage { position: fixed; inset: 0; z-index: 26; display: none; align-items: center; justify-content: center; background: #11161d;
   color: #fff; font-size: 22px; text-align: center; padding: 20px; }
 @media (orientation: portrait) { body.stereo #paysage { display: flex; } }
