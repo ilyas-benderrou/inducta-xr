@@ -11,14 +11,15 @@
   const BLEU = '#1f5d99', ENCRE = '#1d232b';
 
   // Familles de pièces : couleur des pastilles de numéros et de la liste (pas des pièces 3D).
-  // Couleurs douces, claires sur fond sombre, texte foncé dessus ; le jaune reste réservé au survol.
+  // Couleurs douces, claires sur fond sombre, texte foncé dessus (contraste ≥ 8:1) ; jaune et orange réservés au survol.
+  // Écarts de couleur (ΔE2000) : violet/rose 25, bleu/violet 23, entre familles ≥ 23, avec le gris « Autres » ≥ 17.
   const FAMILLES = [
-    { nom: 'Stator', couleur: '#8ab8e6', pieces: ['P08', 'P09', 'P10'] },
-    { nom: 'Rotor', couleur: '#8fd3ae', pieces: ['P01', 'P04', 'P05', 'P06', 'P07'] },
-    { nom: 'Paliers', couleur: '#bfa9e6', pieces: ['P02', 'P03', 'P11', 'P12'] },
-    { nom: 'Branchement et refroidissement', couleur: '#eeaac8', pieces: ['P13', 'P14', 'P15', 'P16', 'P17', 'P18'] }
+    { nom: 'Stator', couleur: '#7fc0ee', pieces: ['P08', 'P09', 'P10'] },
+    { nom: 'Rotor', couleur: '#93d49f', pieces: ['P01', 'P04', 'P05', 'P06', 'P07'] },
+    { nom: 'Paliers', couleur: '#bf9cf4', pieces: ['P02', 'P03', 'P11', 'P12'] },
+    { nom: 'Branchement et refroidissement', couleur: '#f3929e', pieces: ['P13', 'P14', 'P15', 'P16', 'P17', 'P18'] }
   ];
-  const AUTRES = { nom: 'Autres (fixations, entrefer)', couleur: '#c3ccd5' };
+  const AUTRES = { nom: 'Autres (fixations, entrefer)', couleur: '#d0d6dc' };
   const famille = id => FAMILLES.find(f => f.pieces.includes(id)) || AUTRES;
   const TEXTE_PASTILLE = '#11161d';
 
@@ -286,32 +287,51 @@
       });
       this.etiquette.visible = false; this.etiquette.renderOrder = 10; this.etiquette.material.depthTest = false; sc.add(this.etiquette);
 
-      // liste des pièces
-      this.liste = new THREE.Group(); this.liste.position.set(0, 1.5, -1.0); this.liste.visible = false; sc.add(this.liste);
-      const fond = panneau(1.34, 0.86, 1400, (g, W, H) => {
+      // liste des pièces, rangée par famille : un bloc par famille, le nom de la famille au début du bloc
+      const L = { col: 0.27, px: 0.318, bw: 0.305, bh: 0.09, py: 0.1, gb: 0.012, tete: 0.105, marge: 0.015 };
+      const blocs = FAMILLES.concat([AUTRES]).map(f => ({ f, items: this.data.pieces.filter(p => famille(p.id) === f) })).filter(b => b.items.length);
+      const nLig = blocs.reduce((s, b) => s + Math.ceil(b.items.length / 3), 0);
+      const LW = 2 * L.marge + L.col + 3 * L.px, LH = L.tete + nLig * L.py + (blocs.length - 1) * L.gb + 2 * L.marge;
+      let yb = LH / 2 - L.marge - L.tete;                       // haut du premier bloc (repère du panneau, centre = 0)
+      blocs.forEach(b => { b.n = Math.ceil(b.items.length / 3); b.haut = yb; b.bas = yb - b.n * L.py; yb = b.bas - L.gb; });
+      this.liste = new THREE.Group(); this.liste.position.set(0, 1.975 - LH / 2, -1.0); this.liste.visible = false; sc.add(this.liste);
+      const PXM = 1100;                                         // pixels par mètre du fond
+      const fond = panneau(LW, LH, Math.round(LW * PXM), (g, W, H) => {
+        const Y = y => H / 2 - y * PXM, X = x => W / 2 + x * PXM;
         rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(10,18,30,0.94)'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();
-        g.fillStyle = '#4da3ff'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('Liste des pièces', W / 2, 74);
+        g.fillStyle = '#4da3ff'; g.font = 'bold 58px Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.fillText('Liste des pièces', X(-LW / 2 + L.marge + 0.01), 70);
         // légende des couleurs (même taille de texte que les boutons de la liste)
-        const fam = FAMILLES.concat([AUTRES]), fl = 22, rp = 9, esp = 34;
+        const fl = 24, rp = 10, esp = 30;
         g.font = '600 ' + fl + 'px Arial, sans-serif'; g.textBaseline = 'middle';
-        const larg = fam.map(f => 2 * rp + 8 + g.measureText(f.nom).width);
-        let x = (W - larg.reduce((a, b) => a + b, 0) - esp * (fam.length - 1)) / 2;
-        fam.forEach((f, i) => {
-          g.beginPath(); g.arc(x + rp, 118, rp, 0, 2 * Math.PI); g.fillStyle = f.couleur; g.fill();
-          g.fillStyle = '#dfe6ee'; g.textAlign = 'left'; g.fillText(f.nom, x + 2 * rp + 8, 119);
-          x += larg[i] + esp;
+        let x = X(-LW / 2 + L.marge + 0.01);
+        blocs.forEach(b => {
+          g.beginPath(); g.arc(x + rp, 104, rp, 0, 2 * Math.PI); g.fillStyle = b.f.couleur; g.fill();
+          g.fillStyle = '#dfe6ee'; g.textAlign = 'left'; g.fillText(b.f.nom, x + 2 * rp + 8, 105);
+          x += 2 * rp + 8 + g.measureText(b.f.nom).width + esp;
+        });
+        // un bloc par famille : barre de couleur + nom de la famille
+        blocs.forEach(b => {
+          const y0 = Y(b.haut) + 4, y1 = Y(b.bas) - 4, x0 = X(-LW / 2 + L.marge);
+          rr(g, x0, y0, 10, y1 - y0, 5); g.fillStyle = b.f.couleur; g.fill();
+          g.font = 'bold ' + fl + 'px Arial, sans-serif'; g.fillStyle = b.f.couleur; g.textAlign = 'left'; g.textBaseline = 'middle';
+          const nom = b.f === AUTRES ? 'Autres' : b.f.nom;
+          const l = wrap(g, nom, L.col * PXM - 34), lh = fl * 1.2, yc = (y0 + y1) / 2;
+          l.forEach((t, i) => g.fillText(t, x0 + 24, yc + (i - (l.length - 1) / 2) * lh));
         });
       });
-      fond.userData.redraw();                        // (manquait : le fond, le titre et la légende n'étaient jamais dessinés)
+      fond.userData.redraw();                        // (manquait avant : le fond et le titre n'étaient jamais dessinés)
       fond.position.z = -0.01; this.liste.add(fond);
-      const items = this.data.pieces;
-      items.forEach((p, i) => {
-        const col = i % 4, lig = Math.floor(i / 4);
-        const b = ajout(bouton(p.name, 0.305, 0.095, 'piece:' + p.id, { fs: 46, puce: famille(p.id).couleur, num: p.num === '+' ? '+' : p.num }), this.liste);
-        b.position.set((col - 1.5) * 0.318, 0.24 - lig * 0.108, 0);
-      });
-      const fermer = ajout(bouton('Fermer la liste', 0.3, 0.075, 'liste', { couleur: 'rgba(90,30,30,0.92)' }), this.liste);
-      fermer.position.set(0, -0.37, 0);
+      blocs.forEach(b => b.items.forEach((p, i) => {
+        const col = i % 3, lig = Math.floor(i / 3);
+        const bt = ajout(bouton(p.name, L.bw, L.bh, 'piece:' + p.id, { fs: 46, puce: b.f.couleur, num: p.num === '+' ? '+' : p.num }), this.liste);
+        bt.position.set(-LW / 2 + L.marge + L.col + (col + 0.5) * L.px, b.haut - (lig + 0.5) * L.py, 0);
+      }));
+      // « Fermer la liste » : dans la case libre de la dernière ligne (bloc « Autres »)
+      const der = blocs[blocs.length - 1], libre = der.items.length % 3 ? der.items.length : null;
+      const fermer = ajout(bouton('Fermer la liste', L.bw, L.bh, 'liste', { couleur: 'rgba(90,30,30,0.92)', fs: 46 }), this.liste);
+      if (libre !== null) fermer.position.set(-LW / 2 + L.marge + L.col + (libre % 3 + 0.5) * L.px, der.haut - (Math.floor(libre / 3) + 0.5) * L.py, 0);
+      else fermer.position.set(LW / 2 - L.marge - L.bw / 2, LH / 2 - L.marge - 0.045, 0);
 
       // ---- interface d'inspection ----
       this.ui = new THREE.Group(); this.ui.visible = false; sc.add(this.ui);
@@ -530,10 +550,17 @@
     dessinerFiche(g, W, H, p) {
       rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(250,248,242,0.98)'; g.fill(); g.lineWidth = 6; g.strokeStyle = BLEU; g.stroke();
       g.save(); rr(g, 4, 4, W - 8, 150, 34); g.clip(); g.fillStyle = BLEU; g.fillRect(0, 0, W, 154); g.restore();
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(92, 80, 52, 0, 2 * Math.PI); g.fill();
-      g.fillStyle = BLEU; g.font = 'bold 50px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.num, 92, 82);
+      // pastille du numéro à la couleur de la famille (comme sur le moteur et dans la liste)
+      const fam = famille(p.id);
+      g.fillStyle = fam.couleur; g.beginPath(); g.arc(92, 80, 52, 0, 2 * Math.PI); g.fill();
+      g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
+      g.fillStyle = TEXTE_PASTILLE; g.font = 'bold 50px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.num, 92, 82);
       g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 50px Arial';
-      const tl = wrap(g, p.name, W - 200); tl.slice(0, 2).forEach((l, i) => g.fillText(l, 168, tl.length > 1 ? 54 + i * 56 : 80));
+      const tl = wrap(g, p.name, W - 200).slice(0, 2), deux = tl.length > 1;
+      tl.forEach((l, i) => g.fillText(l, 168, deux ? 38 + i * 50 : 64));
+      // nom de la famille, en petit, sous le titre
+      g.fillStyle = '#d6e4f3'; g.font = 'bold 30px Arial';
+      g.fillText('Famille : ' + (fam === AUTRES ? 'Autres' : fam.nom), 168, deux ? 128 : 114);
       let y = 205;
       const bloc = (titre, txt, max) => {
         g.textBaseline = 'alphabetic'; g.fillStyle = BLEU; g.font = 'bold 40px Arial'; g.fillText(titre, 40, y); y += 50;
