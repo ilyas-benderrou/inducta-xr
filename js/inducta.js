@@ -31,7 +31,8 @@
       hauteur: 0.15,          // m : la rangée flotte au-dessus de l'établi (place des numéros du bas)
       badge: 0.085,           // m : diamètre d'une pastille de numéro
       pas: 0.1,               // m : écart minimal entre deux pastilles (centre à centre)
-      marge: 0.035            // m : espace entre la pièce et sa pastille
+      marge: 0.035,           // m : espace entre la pièce et sa pastille
+      accroche: { PV: 'PV_16' } // groupes éparpillés : le numéro va sur ce nœud (PV_16 = boulons de pied)
     }
   };
 
@@ -393,8 +394,9 @@
       };
       const infos = [];
       for (const gr of Object.values(this.groupes)) {
-        const pts = [];
-        gr.meshes.forEach(m => {
+        const pts = [], seul = E.accroche[gr.id] && this.racine.getObjectByName(E.accroche[gr.id]);
+        const mailles = seul ? gr.meshes.filter(m => { for (let o = m; o; o = o.parent) if (o === seul) return true; return false; }) : gr.meshes;
+        mailles.forEach(m => {
           const pos = m.geometry.attributes.position, pas = Math.max(1, Math.floor(pos.count / 500));
           for (let i = 0; i < pos.count; i += pas) pts.push(new V3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
         });
