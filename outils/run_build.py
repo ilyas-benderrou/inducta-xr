@@ -49,6 +49,21 @@ for old, new in [
     res["barrettes"] = piece("Barrettes de couplage (étoile)", G, MAT["laiton"], cb, "Barrettes en ÉTOILE",
                              "Couplage ÉTOILE (W2-U2-V2 reliées) : le réseau fait 400 V et "
                              "la plaque indique Δ 230 V / Y 400 V.", 40, 0.0003)'''),
+    # roulements d'un vrai moteur 1,5 kW 4 pôles 90S/L (catalogue WEG W22 IE3, produit 12928520) :
+    # AV 6205 ZZ, AR 6204 ZZ (flasques métalliques). Géométrie du modèle gardée (mise à l'échelle dans prep_export).
+    ('L("Roul. AV 6308-2RS"', 'L("Roul. AV 6205-ZZ"'),
+    ('L("AR 6208-2RS"', 'L("AR 6204-ZZ"'),
+    ('texte_maillage(ref + "-2RS  C3"', 'texte_maillage(ref + "-ZZ"'),
+    ('" – joint 2RS (côté droit)", joint(1), [MAT["caoutchouc"]]', '" – flasque ZZ (côté droit)", joint(1), [MAT["acier_brut"]]'),
+    ('" – joint 2RS (déposé)", joint(-1), [MAT["caoutchouc"]]', '" – flasque ZZ (déposé)", joint(-1), [MAT["acier_brut"]]'),
+    ('''txt = ("Roulement à billes %s-2RS (%d x %d x %d mm, %d billes). Il guide l'arbre en rotation avec peu de "
+           "frottement ; ses joints gardent la graisse à vie." % (ref, d * 1000, D * 1000, B * 1000, nb))''',
+     '''txt = ("Roulement à billes %s-ZZ (deux flasques métalliques). Il guide l'arbre en rotation avec peu de "
+           "frottement ; ses flasques gardent la graisse à l'intérieur." % ref)'''),
+    ('palier 6308)', 'palier 6205)'), ('porte le roulement 6308. ', 'porte le roulement 6205. '),
+    ('palier 6208)', 'palier 6204)'), ('porte le roulement 6208 avec', 'porte le roulement 6204 avec'),
+    ('construire_roulement("6308"', 'construire_roulement("6205"'),
+    ('construire_roulement("6208"', 'construire_roulement("6204"'),
 ]:
     rep(old, new)
 

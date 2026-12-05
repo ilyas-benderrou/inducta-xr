@@ -3,17 +3,18 @@
 <rect width="1200" height="800" fill="#fbf8f1"/>
 <rect x="14" y="14" width="1172" height="772" fill="none" stroke="#1d232b" stroke-width="2.5"/>
 <text x="40" y="66" font-size="34" font-weight="bold" fill="#1d232b">01 — Clavette</text>
-<text x="40" y="100" font-size="22" fill="#55606b">Clavette parallèle — vue longitudinale et section</text>
+<text x="40" y="100" font-size="22" fill="#55606b">Clavette parallèle, bouts arrondis (forme A) — vues et section</text>
 <line x1="14" y1="118" x2="1186" y2="118" stroke="#1d232b" stroke-width="1.5"/>
-<g>
-<path d="M688.4,433.1 L690.9,432.1 L692.0,429.5 L692.0,364.5 L690.9,361.9 L688.4,360.9 L63.6,360.9 L61.1,361.9 L60.0,364.5 L60.0,429.5 L61.1,432.1 L63.6,433.1 L688.4,433.1 Z" fill="url(#h0)" fill-rule="evenodd" stroke="#1d232b" stroke-width="1.4" stroke-linejoin="round"/>
-<text x="376" y="694" font-size="20" text-anchor="middle" fill="#1d232b" font-style="italic">Vue longitudinale (coupe A–A)</text>
+<clipPath id="cp1"><rect x="40" y="132" width="700" height="251"/></clipPath><g clip-path="url(#cp1)">
+<path d="M716.2,292.2 L718.9,291.1 L720.0,288.4 L720.0,220.6 L718.9,217.9 L716.2,216.8 L63.8,216.8 L61.1,217.9 L60.0,220.6 L60.0,288.4 L61.1,291.1 L63.8,292.2 L716.2,292.2 Z" fill="url(#h0)" fill-rule="evenodd" stroke="#1d232b" stroke-width="1.4" stroke-linejoin="round"/>
 </g>
-<g>
-<path d="M736.8,238.6 L732.0,250.1 L732.0,543.9 L736.8,555.4 L748.3,560.2 L1123.7,560.2 L1135.2,555.4 L1140.0,543.9 L1140.0,250.1 L1135.2,238.6 L1123.7,233.8 L748.3,233.8 L736.8,238.6 Z" fill="url(#h0)" fill-rule="evenodd" stroke="#1d232b" stroke-width="1.4" stroke-linejoin="round"/>
-<text x="936" y="694" font-size="20" text-anchor="middle" fill="#1d232b" font-style="italic">Section B–B</text>
+<text x="390" y="409" font-size="20" text-anchor="middle" fill="#1d232b" font-style="italic">Vue de côté (coupe A–A)</text><clipPath id="cp2"><rect x="40" y="417" width="700" height="251"/></clipPath><g clip-path="url(#cp2)">
+<path d="M94.9,494.0 L83.6,498.7 L73.8,506.2 L66.3,515.9 L61.6,527.3 L60.0,539.5 L61.6,551.7 L66.3,563.1 L73.8,572.8 L83.6,580.3 L94.9,585.0 L107.1,586.6 L672.9,586.6 L685.1,585.0 L696.4,580.3 L706.2,572.8 L713.7,563.1 L718.4,551.7 L720.0,539.5 L718.4,527.3 L713.7,515.9 L706.2,506.2 L696.4,498.7 L685.1,494.0 L672.9,492.4 L107.1,492.4 L94.9,494.0 Z" fill="url(#h0)" fill-rule="evenodd" stroke="#1d232b" stroke-width="1.4" stroke-linejoin="round"/>
 </g>
-<line x1="712" y1="142" x2="712" y2="692" stroke="#c9c1ae" stroke-width="1"/>
+<text x="390" y="694" font-size="20" text-anchor="middle" fill="#1d232b" font-style="italic">Vue de dessus : bouts arrondis (forme A)</text><clipPath id="cp3"><rect x="740" y="132" width="420" height="536"/></clipPath><g clip-path="url(#cp3)">
+<path d="M764.4,249.4 L760.0,260.2 L760.0,533.8 L764.4,544.6 L775.2,549.0 L1124.8,549.0 L1135.6,544.6 L1140.0,533.8 L1140.0,260.2 L1135.6,249.4 L1124.8,245.0 L775.2,245.0 L764.4,249.4 Z" fill="url(#h0)" fill-rule="evenodd" stroke="#1d232b" stroke-width="1.4" stroke-linejoin="round"/>
+</g>
+<text x="950" y="694" font-size="20" text-anchor="middle" fill="#1d232b" font-style="italic">Section B–B</text><line x1="740" y1="142" x2="740" y2="692" stroke="#c9c1ae"/><line x1="60" y1="417" x2="720" y2="417" stroke="#c9c1ae"/>
 <rect x="14" y="716" width="1172" height="70" fill="#f1ece0" stroke="#1d232b" stroke-width="1.5"/>
 <line x1="720" y1="716" x2="720" y2="786" stroke="#1d232b" stroke-width="1"/>
 <text x="30" y="744" font-size="16" fill="#1d232b"><tspan font-weight="bold">INDUCTA</tspan> · Phase « Comprendre » · Moteur asynchrone triphasé à cage</text>
