@@ -6,7 +6,7 @@ Lancer depuis outils/ :
 
 Sorties :
   ../../05_assets_3d/atelier/glb/robot_assistant.glb
-  ../../04_conception/captures_vr/2026-12-05_robot_{face,3-4,cote,gros_plan}.png   (avec --rendu)
+  ../../04_conception/captures_vr/2026-12-05_robot_{face,3-4,cote,dos,gros_plan}.png   (avec --rendu)
 
 Repère Blender : Z en haut, le robot regarde vers -Y (devient +Z en glTF, donc vers la caméra A-Frame).
 Origine du nœud « robot » = au sol, sous le robot (il flotte ~4 cm au-dessus). Hauteur totale ≈ 0,58 m.
@@ -33,7 +33,7 @@ from mathutils import Vector, Matrix  # noqa: E402
 import atelier_commun as C  # noqa: E402
 
 ECHELLE_Y = 0.88          # buste un peu aplati d'avant en arrière
-SEG = 56                  # segments des formes de révolution
+SEG = 64                  # segments des formes de révolution
 
 
 # ---------------------------------------------------------------- formes propres au robot
@@ -56,6 +56,34 @@ def bm_rect_arrondi(larg, haut, rayon, ep, seg_coin=6):
     for i in range(n):
         j = (i + 1) % n
         bm.faces.new((av[i], av[j], ar[j], ar[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def bm_cadre_arrondi(larg, haut, rayon, r_tube, seg_coin=8, seg=8):
+    """Cadre (tube fermé) qui suit un rectangle à coins arrondis, dans le plan XZ."""
+    pts = []
+    coins = [(larg / 2 - rayon, haut / 2 - rayon, 0), (-larg / 2 + rayon, haut / 2 - rayon, 90),
+             (-larg / 2 + rayon, -haut / 2 + rayon, 180), (larg / 2 - rayon, -haut / 2 + rayon, 270)]
+    for cx, cz, a0 in coins:
+        for k in range(seg_coin + 1):
+            a = math.radians(a0 + 90 * k / seg_coin)
+            pts.append(Vector((cx + rayon * math.cos(a), 0, cz + rayon * math.sin(a))))
+    bm = bmesh.new()
+    n = len(pts)
+    rings = []
+    for i, p in enumerate(pts):
+        t = (pts[(i + 1) % n] - pts[i - 1]).normalized()
+        n1 = Vector((0, 1, 0))
+        n2 = t.cross(n1).normalized()
+        rings.append([bm.verts.new(p + r_tube * (math.cos(2 * math.pi * k / seg) * n1 +
+                                                 math.sin(2 * math.pi * k / seg) * n2))
+                      for k in range(seg)])
+    for i in range(n):
+        A, B = rings[i], rings[(i + 1) % n]
+        for k in range(seg):
+            l = (k + 1) % seg
+            bm.faces.new((A[k], A[l], B[l], B[k]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return bm
 
@@ -92,6 +120,9 @@ def construire():
     accent = C.materiau("robot_accent_orange", C.srgb("#F08A2C"), rugosite=0.35,
                         emission=C.srgb("#F08A2C"), force_emission=0.15)
 
+    reflet = C.materiau("robot_reflet", (1, 1, 1), rugosite=0.3,
+                        emission=(1, 1, 1), force_emission=4.0)
+
     robot = C.vide("robot")
 
     # -- buste : haut gris + bas bleu + ceinture sombre
@@ -103,6 +134,19 @@ def construire():
     bm = C.bm_cylindre(0.034, 0.05, 28)
     bmesh.ops.translate(bm, vec=(0, 0, 0.338), verts=bm.verts)
     C.objet_bm("cou", bm, fonce, corps)
+    bm = C.bm_tore(0.040, 0.0075, 32, 6)
+    bmesh.ops.translate(bm, vec=(0, 0, 0.327), verts=bm.verts)
+    C.objet_bm("col", bm, bleu, corps)
+
+    # -- trappe dans le dos (3 fentes d'aération)
+    z_d = 0.245
+    y_dos = rayon_buste(z_d) * ECHELLE_Y
+    trappe = C.objet_bm("trappe_dos", bm_rect_arrondi(0.100, 0.066, 0.016, 0.012, 5), bleu, corps,
+                        loc=(0, y_dos - 0.001, z_d))
+    C.lissage(trappe, 50)
+    for k, dz in enumerate((-0.017, 0.0, 0.017)):
+        C.objet_bm(f"fente_{k + 1}", bm_rect_arrondi(0.062, 0.0075, 0.0037, 0.004, 3), ecran_m,
+                   trappe, loc=(0, 0.0065, dz))
 
     # -- emblème « 3 phases » sur la poitrine (3 arcs décalés de 120°)
     z_e = 0.238
@@ -132,10 +176,15 @@ def construire():
     C.biseau(ecran, 0.004, 2, limite_angle=60)
     C.lissage(ecran, 50)
     y_av = y_face + 0.004 - 0.012                 # face avant de l'écran
+    cadre = C.objet_bm("ecran_cadre", bm_cadre_arrondi(0.219, 0.147, 0.047, 0.0042, 8, 8), bleu,
+                       tete, loc=(0, y_face - 0.003, HZ - 0.004))
+    C.lissage(cadre, 80)
     for nom, x in (("yeux_g", -0.048), ("yeux_d", 0.048)):
         o = C.objet_bm(nom, bm_rect_arrondi(0.030, 0.044, 0.015, 0.004, 6), lum, tete,
                        loc=(x, y_av - 0.0015, HZ + 0.012))
         C.lissage(o, 60)
+        C.objet_bm(f"{nom}_reflet", C.bm_cylindre(0.0052, 0.002, 16, axe='Y'), reflet, o,
+                   loc=(0.006, -0.0025, 0.010))
     # bouche : petit sourire, origine au centre de la bouche
     pts = []
     for i in range(11):
@@ -154,6 +203,7 @@ def construire():
         C.objet_bm(f"oreille_{cote}_centre", C.bm_cylindre(0.024, 0.012, 24, axe='X'), gris, o,
                    loc=(s * 0.015, 0, 0))
     ant = C.vide("antenne", tete, loc=(0.052, 0.01, HZ + 0.090))
+    C.objet_bm("antenne_socle", C.bm_sphere(0.012, 14, 7, echelle=(1, 1, 0.6)), fonce, ant)
     C.objet_bm("antenne_tige", C.bm_tube_chemin([(0, 0, 0), (0.006, 0, 0.022), (0.014, 0, 0.044)],
                                                 0.0042, seg=8, bouts=False), fonce, ant)
     C.objet_bm("antenne_boule", C.bm_sphere(0.0135, 20, 10), accent, ant, loc=(0.0145, 0, 0.0505))
@@ -168,8 +218,10 @@ def construire():
                        C.bm_tube_chemin([(s * 0.008, 0, -0.012), (s * 0.022, -0.006, -0.050),
                                          (s * 0.032, -0.020, -0.083)], 0.0215, seg=16), gris, b)
         C.lissage(o, 80)
-        C.objet_bm(f"main_{cote}", C.bm_sphere(0.031, 20, 12, echelle=(0.85, 0.72, 1.0)), bleu, b,
-                   loc=(s * 0.037, -0.030, -0.104))
+        main = C.objet_bm(f"main_{cote}", C.bm_sphere(0.031, 20, 12, echelle=(0.85, 0.72, 1.0)),
+                          bleu, b, loc=(s * 0.037, -0.030, -0.104))
+        C.objet_bm(f"pouce_{cote}", C.bm_sphere(0.0115, 14, 7, echelle=(1, 1, 1.35)), bleu, main,
+                   loc=(-s * 0.021, -0.010, 0.008))
 
     # -- lévitation (propulseur + anneau lumineux)
     lev = C.vide("levitation", robot)
@@ -188,6 +240,7 @@ def rendus(robot):
         "face": C.camera("cam_face", (0, -1.55, 0.36), ciblez, 60),
         "3-4": C.camera("cam_34", (-1.05, -1.12, 0.50), ciblez, 60),
         "cote": C.camera("cam_cote", (1.55, 0, 0.36), ciblez, 60),
+        "dos": C.camera("cam_dos", (0.95, 1.20, 0.50), ciblez, 60),
         "gros_plan": C.camera("cam_gros", (-0.22, -0.62, 0.52), (0, 0, 0.44), 60),
     }
     sorties = []
