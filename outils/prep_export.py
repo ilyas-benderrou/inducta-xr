@@ -27,7 +27,7 @@ G = {
          'Conducteur noir (L2)', 'Conducteur gris (L3)', 'Conducteur vert-jaune (PE)', 'Cosses du câble (4)',
          'Vis de fixation de la boîte (4)', 'Vis du couvercle (4)'],
  'P16': ['Plaque à bornes', 'Goujons de bornes en laiton (6)', 'Rondelles de bornes (6)', 'Écrous de bornes (6)', 'Vis de terre (PE)'],
- 'P17': ['Barrettes de couplage (triangle)'],
+ 'P17': ['Barrettes de couplage (étoile)'],
  'P18': ['Plaque signalétique', 'Rivets de plaque (4)'],
 }
 used = set(n for v in G.values() for n in v) | {"Cage d'écureuil (barres + anneaux)"}
@@ -96,6 +96,7 @@ for n in ROWS:
     cible = (250 + 0.06 * t) if n in VIS else (600 + 0.11 * t)
     if n in ('Capot de ventilateur',): cible = 4500
     if n in ('Têtes de bobines',): cible = 5000
+    if n in ('Plaque signalétique',): cible = t   # texte gravé lisible (pas d'allègement)
     if t > cible * 1.15:
         bpy.context.view_layer.objects.active = o
         md = o.modifiers.new('Dec', 'DECIMATE'); md.ratio = cible / t; md.use_collapse_triangulate = True
@@ -135,7 +136,7 @@ for m in bpy.data.materials:
 C = bpy.context.scene.collection
 racine = bpy.data.objects.new('INDUCTA_moteur', None); C.objects.link(racine)
 def b2g(v): return [v[0], v[2], -v[1]]       # Blender Z-up -> glTF Y-up
-data = {'source': 'moteur_eclate/moteur_eclate.py (IEC 132M, 4 kW) — export INDUCTA', 'groupes': {}}
+data = {'source': 'moteur_eclate/moteur_eclate.py (carcasse IEC 132M ; plaque 1,5 kW Δ230/Y400, barrettes en étoile) — export INDUCTA', 'groupes': {}}
 mn = Vector((1e9,)*3); mx = Vector((-1e9,)*3); mne = Vector((1e9,)*3); mxe = Vector((-1e9,)*3)
 for gid, noms in G.items():
     e = bpy.data.objects.new(gid, None); C.objects.link(e); e.parent = racine

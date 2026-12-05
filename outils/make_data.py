@@ -17,8 +17,8 @@ F = [
  ('P14','14','Capot du ventilateur',"Protège l'utilisateur contre le contact avec le ventilateur et contribue à orienter le flux d'air.","Acier ou plastique technique.","Sécurité mécanique et ventilation.","Capot en tôle d'acier perforée"),
  ('P15','15','Boîte à bornes',"Protège les connexions électriques reliant le moteur au réseau d'alimentation.","Métal ou polymère.","Alimentation électrique et protection des connexions.","Boîte en aluminium, joints, couvercle, presse-étoupe, câble 4G2,5"),
  ('P16','16','Plaque à bornes',"Permet le raccordement des extrémités des enroulements statoriques à l'alimentation électrique.","Support isolant et bornes conductrices métalliques.","Alimentation triphasée et identification des six bornes U1, V1, W1, U2, V2 et W2.","6 goujons M6 en laiton + borne de terre (PE)"),
- ('P17','17','Barrettes de couplage',"Relient les bornes du moteur pour réaliser un couplage étoile ou triangle adapté à la tension d'alimentation et aux caractéristiques du moteur.","Cuivre ou laiton.","Couplages étoile (Y) et triangle (Δ).","Barrettes en laiton, placées en TRIANGLE"),
- ('P18','18','Plaque signalétique',"Indique les caractéristiques nominales du moteur : puissance, tension, courant, fréquence et vitesse de rotation.","Support métallique ou polymère imprimé.","Lecture des caractéristiques nominales et choix d'un moteur électrique.","4 kW · Δ 400 V / Y 690 V · 1440 tr/min"),
+ ('P17','17','Barrettes de couplage',"Relient les bornes du moteur pour réaliser un couplage étoile ou triangle adapté à la tension d'alimentation et aux caractéristiques du moteur.","Cuivre ou laiton.","Couplages étoile (Y) et triangle (Δ).","Barrettes en laiton, placées en ÉTOILE (W2-U2-V2 reliées) : réseau 400 V, plaque Δ 230 V / Y 400 V"),
+ ('P18','18','Plaque signalétique',"Indique les caractéristiques nominales du moteur : puissance, tension, courant, fréquence et vitesse de rotation.","Support métallique ou polymère imprimé.","Lecture des caractéristiques nominales et choix d'un moteur électrique.","1,5 kW · Δ 230 V / Y 400 V · 5,81 / 3,34 A · cos φ 0,76 · 1450 tr/min · IE3"),
 ]
 pieces = []
 for (pid, num, name, role, mat, cours, modele) in F:
@@ -38,7 +38,7 @@ pieces.append({'id': 'E', 'num': 'E', 'name': 'Entrefer', 'zone': True,
                'material': 'Air.', 'courseLink': 'Circuit magnétique et induction électromagnétique.',
                'model': 'Rayon rotor 67,6 mm · alésage stator 68,0 mm → ≈ 0,4 mm', 'drawing': 'dessins/E.png', 'drawingSvg': 'dessins/E.svg',
                'source': 'Rayons mesurés sur le modèle 3D + schéma explicatif', 'validationStatus': 'provisoire', 'nodes': [], 'explode': {}})
-out = {'version': '1.0', 'date': '2026-11-30', 'statut': 'Contenu provisoire — à valider par Pr. Said Najah',
+out = {'version': '1.0', 'date': '2026-12-05', 'statut': 'Contenu provisoire — à valider par Pr. Said Najah',
        'modele': 'modeles/moteur_inducta.glb', 'modeleSource': E['source'],
        'decalageEclate': E['decalage_eclate'], 'tailleMonte': [abs(x) for x in E['taille_monte']],
        'tailleEclate': [abs(x) for x in E['taille_eclate']], 'entrefer': E['entrefer'], 'pieces': pieces}

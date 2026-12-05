@@ -17,7 +17,7 @@
 <rect x="14" y="716" width="1172" height="70" fill="#f1ece0" stroke="#1d232b" stroke-width="1.5"/>
 <line x1="720" y1="716" x2="720" y2="786" stroke="#1d232b" stroke-width="1"/>
 <text x="30" y="744" font-size="16" fill="#1d232b"><tspan font-weight="bold">INDUCTA</tspan> · Phase « Comprendre » · Moteur asynchrone triphasé à cage</text>
-<text x="30" y="770" font-size="13.5" fill="#55606b">Source : coupes calculées sur le modèle 3D INDUCTA (IEC 132M, 4 kW)</text>
+<text x="30" y="770" font-size="13.5" fill="#55606b">Source : coupes calculées sur le modèle 3D INDUCTA</text>
 <text x="736" y="744" font-size="16" fill="#b03a2e" font-weight="bold">PROVISOIRE — à valider par Pr. Najah</text>
 <text x="736" y="770" font-size="13" fill="#55606b">Schéma pédagogique · non à l'échelle · aucune cote inventée</text>
 </svg>
