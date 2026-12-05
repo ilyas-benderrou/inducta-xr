@@ -349,7 +349,7 @@
       const PXM = 1100;                                         // pixels par mètre du fond
       const fond = panneau(LW, LH, Math.round(LW * PXM), (g, W, H) => {
         const Y = y => H / 2 - y * PXM, X = x => W / 2 + x * PXM;
-        rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(10,18,30,0.94)'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();
+        rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = '#0a121e'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();   // fond opaque : le moteur ne se voit plus à travers la liste
         g.fillStyle = '#4da3ff'; g.font = 'bold 58px Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
         g.fillText('Liste des pièces', X(-LW / 2 + L.marge + 0.01), 70);
         // légende des couleurs (même taille de texte que les boutons de la liste)
@@ -393,11 +393,13 @@
       this.ui.add(this.cadreDessin);
       this.animCanvas = document.createElement('canvas'); this.animCanvas.width = 1200; this.animCanvas.height = 800;
       this.animTex = new THREE.CanvasTexture(this.animCanvas); this.animTex.colorSpace = THREE.SRGBColorSpace;
-      this.videTex = (() => {
+      const texteTex = msg => {
         const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d');
         g.fillStyle = '#fbf8f1'; g.fillRect(0, 0, 600, 400); g.fillStyle = '#55606b'; g.font = '30px Arial'; g.textAlign = 'center';
-        g.fillText('Pas de dessin pour ce groupe', 300, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-      })();
+        g.fillText(msg, 300, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+      };
+      this.videTex = texteTex('Pas de dessin pour ce groupe');      // seulement si la pièce n'a vraiment pas de dessin (PV)
+      this.chargeTex = texteTex('Chargement du dessin…');            // pendant le téléchargement de l'image
 
       this.rangeeI = new THREE.Group(); this.rangeeI.rotation.x = -0.5; this.ui.add(this.rangeeI);
       [['◀', 'rg'], ['▲', 'rh'], ['▼', 'rb'], ['▶', 'rd'], ['−', 'zm'], ['+', 'zp']].forEach((d, i) => {
@@ -613,7 +615,8 @@
 
     /* ---------------- dessin de la fiche ---------------- */
     dessinerFiche(g, W, H, p) {
-      rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = 'rgba(250,248,242,0.98)'; g.fill(); g.lineWidth = 6; g.strokeStyle = BLEU; g.stroke();
+      // fond opaque : avant (0,98) on voyait en transparence les pièces derrière la fiche (image pâle sous le texte)
+      rr(g, 4, 4, W - 8, H - 8, 34); g.fillStyle = '#faf8f2'; g.fill(); g.lineWidth = 6; g.strokeStyle = BLEU; g.stroke();
       g.save(); rr(g, 4, 4, W - 8, 150, 34); g.clip(); g.fillStyle = BLEU; g.fillRect(0, 0, W, 154); g.restore();
       // pastille du numéro à la couleur de la famille (comme sur le moteur et dans la liste)
       const fam = famille(p.id);
@@ -896,10 +899,12 @@
       const mat = this.cadreDessin.material;
       if (!p.drawing) { mat.map = this.videTex; mat.needsUpdate = true; return; }
       if (this.textures[p.id]) { mat.map = this.textures[p.id]; mat.needsUpdate = true; return; }
-      mat.map = this.videTex; mat.needsUpdate = true;
+      mat.map = this.chargeTex; mat.needsUpdate = true;
       new THREE.TextureLoader().load(p.drawing, t => {
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.textures[p.id] = t;
         if (this.insp && this.insp.id === p.id && !this.anim) { mat.map = t; mat.needsUpdate = true; }
+      }, undefined, () => {                                          // image introuvable : on le dit au lieu de rester sur « Chargement »
+        if (this.insp && this.insp.id === p.id && !this.anim) { mat.map = this.videTex; mat.needsUpdate = true; }
       });
     },
     basculerAnim() {
