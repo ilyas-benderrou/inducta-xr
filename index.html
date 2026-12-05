@@ -75,8 +75,9 @@
   <a-box position="0 0.36 -1.55" width="2.9" depth="0.95" height="0.72" color="#3b4149"></a-box>
   <a-box position="0 0.735 -1.55" width="3.0" depth="1.0" height="0.03" color="#6b5a43"></a-box>
 
-  <!-- le moteur (positionné par inducta.js) -->
-  <a-entity id="moteur" gltf-model="#glb-moteur" position="0 1.17 -1.55" scale="1.25 1.25 1.25"></a-entity>
+  <!-- le moteur (positionné par inducta.js). Le .glb est à la taille réelle d'un 90L ;
+       ici il est montré agrandi ×1,838 (= 1,25 / 0,68) : même taille à l'écran qu'avant. Mettre 1 pour la taille réelle. -->
+  <a-entity id="moteur" gltf-model="#glb-moteur" position="0 1.17 -1.55" scale="1.838 1.838 1.838"></a-entity>
 
   <!-- caméra dans un « rig » (le rig sert à recentrer la vue) -->
   <a-entity id="rig">

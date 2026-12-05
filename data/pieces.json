@@ -3,30 +3,30 @@
  "date": "2026-12-05",
  "statut": "Contenu provisoire — à valider par Pr. Said Najah",
  "modele": "modeles/moteur_inducta.glb",
- "modeleSource": "moteur_eclate/moteur_eclate.py (carcasse IEC 132M ; plaque 1,5 kW Δ230/Y400, barrettes en étoile) — export INDUCTA",
+ "modeleSource": "moteur_eclate/moteur_eclate.py (forme 132M ramenée à la taille 90L : ×0,68 ; plaque 1,5 kW Δ230/Y400, barrettes en étoile ; roulements 6205/6204 ZZ) — export INDUCTA",
  "decalageEclate": [
-  -0.44937,
-  -0.07919,
-  -0.02942
+  -0.30557,
+  -0.05385,
+  -0.02
  ],
  "tailleMonte": [
-  0.4979,
-  0.3684,
-  0.3452
+  0.3352,
+  0.2505,
+  0.2347
  ],
  "tailleEclate": [
-  1.864,
-  0.6308,
-  0.4564
+  1.2641,
+  0.4289,
+  0.3103
  ],
  "entrefer": {
-  "r_rotor_m": 0.0676,
-  "r_alesage_stator_m": 0.068,
-  "longueur_m": 0.14,
+  "r_rotor_m": 0.046,
+  "r_alesage_stator_m": 0.0462,
+  "longueur_m": 0.0952,
   "centre": [
-   0.00904,
-   -0.04589,
-   -0.03662
+   0.00782,
+   -0.03121,
+   -0.0249
   ]
  },
  "pieces": [
@@ -37,7 +37,7 @@
    "role": "Assure la transmission du couple entre l'arbre moteur et un élément monté sur celui-ci, comme une poulie.",
    "material": "Acier.",
    "courseLink": "Liaison arbre-moyeu et transmission mécanique.",
-   "model": "Clavette 10 × 8 × 70",
+   "model": "Clavette parallèle à bouts arrondis (forme A)",
    "drawing": "dessins/P01.png",
    "drawingSvg": "dessins/P01.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D",
@@ -48,7 +48,7 @@
    "explode": {
     "P01_00": [
      0.0,
-     0.034,
+     0.02312,
      -0.0
     ]
    }
@@ -70,7 +70,7 @@
    ],
    "explode": {
     "P02_00": [
-     -0.27845,
+     -0.18935,
      0.0,
      -0.0
     ]
@@ -83,7 +83,7 @@
    "role": "Guide l'arbre en rotation et réduit les frottements entre les parties fixes et mobiles.",
    "material": "Acier à roulements.",
    "courseLink": "Liaison pivot, frottement et guidage en rotation.",
-   "model": "Roulement à billes 6308-2RS",
+   "model": "Roulement à billes 6205-ZZ (flasques métalliques)",
    "drawing": "dessins/P03.png",
    "drawingSvg": "dessins/P03.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D",
@@ -99,37 +99,37 @@
    ],
    "explode": {
     "P03_00": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_01": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_02": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_03": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_04": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_05": [
-     -0.163,
+     -0.11084,
      0.0,
      -0.0
     ],
     "P03_06": [
-     -0.176,
+     -0.11968,
      0.0,
      -0.0
     ]
@@ -188,7 +188,7 @@
    "role": "Sont parcourues par des courants induits qui contribuent à la production du couple électromagnétique.",
    "material": "Aluminium ou cuivre.",
    "courseLink": "Induction électromagnétique et loi de Lenz.",
-   "model": "28 barres en aluminium injecté",
+   "model": "28 barres en aluminium injecté, inclinées : cela réduit le bruit et les à-coups au démarrage",
    "drawing": "dessins/P06.png",
    "drawingSvg": "dessins/P06.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D + schéma de cours",
@@ -251,12 +251,12 @@
    ],
    "explode": {
     "P08_00": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P08_01": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ]
@@ -290,62 +290,62 @@
    ],
    "explode": {
     "P09_00": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_01": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_02": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_03": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_04": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_05": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_06": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_07": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_08": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_09": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_10": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ],
     "P09_11": [
-     0.47122,
+     0.32043,
      0.0,
      -0.0
     ]
@@ -370,18 +370,18 @@
    ],
    "explode": {
     "P10_00": [
-     0.83009,
+     0.56446,
      0.0,
      -0.0
     ],
     "P10_01": [
-     0.83009,
-     0.048,
+     0.56446,
+     0.03264,
      -0.0
     ],
     "P10_02": [
-     0.83009,
-     -0.022,
+     0.56446,
+     -0.01496,
      -0.0
     ]
    }
@@ -393,7 +393,7 @@
    "role": "Supporte l'arbre à l'arrière du moteur et contribue à son guidage en rotation.",
    "material": "Acier à roulements.",
    "courseLink": "Liaison pivot et maintien de l'axe de rotation.",
-   "model": "Roulement à billes 6208-2RS",
+   "model": "Roulement à billes 6204-ZZ (flasques métalliques)",
    "drawing": "dessins/P11.png",
    "drawingSvg": "dessins/P11.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D",
@@ -409,37 +409,37 @@
    ],
    "explode": {
     "P11_00": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_01": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_02": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_03": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_04": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_05": [
-     0.1267,
+     0.08616,
      0.0,
      -0.0
     ],
     "P11_06": [
-     0.1157,
+     0.07868,
      0.0,
      -0.0
     ]
@@ -462,7 +462,7 @@
    ],
    "explode": {
     "P12_00": [
-     0.96989,
+     0.65953,
      0.0,
      -0.0
     ]
@@ -486,13 +486,13 @@
    ],
    "explode": {
     "P13_00": [
-     1.01089,
+     0.68741,
      0.0,
      -0.0
     ],
     "P13_01": [
-     1.01089,
-     0.03,
+     0.68741,
+     0.0204,
      -0.0
     ]
    }
@@ -504,7 +504,7 @@
    "role": "Protège l'utilisateur contre le contact avec le ventilateur et contribue à orienter le flux d'air.",
    "material": "Acier ou plastique technique.",
    "courseLink": "Sécurité mécanique et ventilation.",
-   "model": "Capot en tôle d'acier perforée",
+   "model": "Cloche en tôle d'acier : jupe + grille perforée (texture), 3 vis",
    "drawing": "dessins/P14.png",
    "drawingSvg": "dessins/P14.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D",
@@ -517,24 +517,24 @@
    ],
    "explode": {
     "P14_00": [
-     1.13239,
+     0.77003,
      0.0,
      -0.0
     ],
     "P14_01": [
-     1.13239,
-     0.032,
+     0.77003,
+     0.02176,
      -0.0
     ],
     "P14_02": [
-     1.13239,
-     -0.016,
-     0.02771
+     0.77003,
+     -0.01088,
+     0.01884
     ],
     "P14_03": [
-     1.13239,
-     -0.016,
-     -0.02771
+     0.77003,
+     -0.01088,
+     -0.01884
     ]
    }
   },
@@ -569,78 +569,78 @@
    ],
    "explode": {
     "P15_00": [
-     0.83009,
-     0.045,
+     0.56446,
+     0.0306,
      -0.0
     ],
     "P15_01": [
-     0.83009,
-     0.02,
+     0.56446,
+     0.0136,
      -0.0
     ],
     "P15_02": [
-     0.83009,
-     0.185,
+     0.56446,
+     0.1258,
      -0.0
     ],
     "P15_03": [
-     0.83009,
-     0.2,
+     0.56446,
+     0.136,
      -0.0
     ],
     "P15_04": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_05": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_06": [
-     0.83009,
-     0.045,
-     0.05
+     0.56446,
+     0.0306,
+     0.034
     ],
     "P15_07": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_08": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_09": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_10": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_11": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_12": [
-     0.83009,
-     0.045,
-     0.085
+     0.56446,
+     0.0306,
+     0.0578
     ],
     "P15_13": [
-     0.83009,
-     0.135,
+     0.56446,
+     0.0918,
      -0.0
     ],
     "P15_14": [
-     0.83009,
-     0.235,
+     0.56446,
+     0.1598,
      -0.0
     ]
    }
@@ -652,7 +652,7 @@
    "role": "Permet le raccordement des extrémités des enroulements statoriques à l'alimentation électrique.",
    "material": "Support isolant et bornes conductrices métalliques.",
    "courseLink": "Alimentation triphasée et identification des six bornes U1, V1, W1, U2, V2 et W2.",
-   "model": "6 goujons M6 en laiton + borne de terre (PE)",
+   "model": "6 goujons en laiton + borne de terre (PE)",
    "drawing": "dessins/P16.png",
    "drawingSvg": "dessins/P16.svg",
    "source": "Fiche : plan ChatGPT (30/11/2026). Dessin : coupe du modèle 3D + schéma de cours",
@@ -666,28 +666,28 @@
    ],
    "explode": {
     "P16_00": [
-     0.83009,
-     0.15,
+     0.56446,
+     0.102,
      -0.0
     ],
     "P16_01": [
-     0.83009,
-     0.15,
+     0.56446,
+     0.102,
      -0.0
     ],
     "P16_02": [
-     0.83009,
-     0.192,
+     0.56446,
+     0.13056,
      -0.0
     ],
     "P16_03": [
-     0.83009,
-     0.205,
+     0.56446,
+     0.1394,
      -0.0
     ],
     "P16_04": [
-     0.83009,
-     0.14,
+     0.56446,
+     0.0952,
      -0.0
     ]
    }
@@ -709,8 +709,8 @@
    ],
    "explode": {
     "P17_00": [
-     0.83009,
-     0.18,
+     0.56446,
+     0.1224,
      -0.0
     ]
    }
@@ -733,12 +733,12 @@
    ],
    "explode": {
     "P18_00": [
-     0.83009,
+     0.56446,
      0.0,
      -0.0
     ],
     "P18_01": [
-     0.83009,
+     0.56446,
      0.0,
      -0.0
     ]
@@ -751,10 +751,10 @@
    "role": "Maintiennent les pièces en place (circlips, tiges de montage, boulons de pied) et protègent les roulements (joint V-ring, rondelle ondulée).",
    "material": "Acier, acier à ressort, caoutchouc.",
    "courseLink": "Assemblage, liaisons et étanchéité.",
-   "model": "Circlips, rondelle ondulée, joint V-ring, 4 tiges M8, boulons de pied M10",
-   "drawing": null,
-   "drawingSvg": null,
-   "source": "Regroupement prévu par le plan (vis et éléments de fixation)",
+   "model": "Circlips, rondelle ondulée, joint V-ring, 4 tiges de montage, boulons de pied",
+   "drawing": "dessins/PV.png",
+   "drawingSvg": "dessins/PV.svg",
+   "source": "Regroupement prévu par le plan (vis et éléments de fixation). Dessin : coupes du modèle 3D",
    "validationStatus": "provisoire",
    "nodes": [
     "PV_00",
@@ -779,98 +779,98 @@
    ],
    "explode": {
     "PV_00": [
-     -0.20564,
+     -0.13984,
      0.0,
      -0.0
     ],
     "PV_01": [
-     0.15664,
+     0.10652,
      0.0,
      -0.0
     ],
     "PV_02": [
-     0.91024,
+     0.61897,
      0.0,
      -0.0
     ],
     "PV_03": [
-     -0.31365,
+     -0.21328,
      0.0,
      -0.0
     ],
     "PV_04": [
-     0.83009,
-     0.07071,
-     -0.07071
+     0.56446,
+     0.04808,
+     -0.04808
     ],
     "PV_05": [
-     0.84809,
-     0.07071,
-     -0.07071
+     0.5767,
+     0.04808,
+     -0.04808
     ],
     "PV_06": [
-     0.86409,
-     0.07071,
-     -0.07071
+     0.58758,
+     0.04808,
+     -0.04808
     ],
     "PV_07": [
-     0.83009,
-     0.07071,
-     0.07071
+     0.56446,
+     0.04808,
+     0.04808
     ],
     "PV_08": [
-     0.84809,
-     0.07071,
-     0.07071
+     0.5767,
+     0.04808,
+     0.04808
     ],
     "PV_09": [
-     0.86409,
-     0.07071,
-     0.07071
+     0.58758,
+     0.04808,
+     0.04808
     ],
     "PV_10": [
-     0.83009,
-     -0.07071,
-     0.07071
+     0.56446,
+     -0.04808,
+     0.04808
     ],
     "PV_11": [
-     0.84809,
-     -0.07071,
-     0.07071
+     0.5767,
+     -0.04808,
+     0.04808
     ],
     "PV_12": [
-     0.86409,
-     -0.07071,
-     0.07071
+     0.58758,
+     -0.04808,
+     0.04808
     ],
     "PV_13": [
-     0.83009,
-     -0.07071,
-     -0.07071
+     0.56446,
+     -0.04808,
+     -0.04808
     ],
     "PV_14": [
-     0.84809,
-     -0.07071,
-     -0.07071
+     0.5767,
+     -0.04808,
+     -0.04808
     ],
     "PV_15": [
-     0.86409,
-     -0.07071,
-     -0.07071
+     0.58758,
+     -0.04808,
+     -0.04808
     ],
     "PV_16": [
-     0.83009,
-     -0.052,
+     0.56446,
+     -0.03536,
      -0.0
     ],
     "PV_17": [
-     0.83009,
-     0.012,
+     0.56446,
+     0.00816,
      -0.0
     ],
     "PV_18": [
-     0.83009,
-     0.026,
+     0.56446,
+     0.01768,
      -0.0
     ]
    }
@@ -883,7 +883,7 @@
    "role": "Espace qui sépare le stator et le rotor : il permet la rotation sans contact mécanique et le passage du flux magnétique entre les deux parties.",
    "material": "Air.",
    "courseLink": "Circuit magnétique et induction électromagnétique.",
-   "model": "Rayon rotor 67,6 mm · alésage stator 68,0 mm → ≈ 0,4 mm",
+   "model": "Rayon rotor 46,0 mm · alésage stator 46,2 mm → ≈ 0,3 mm (taille 90L)",
    "drawing": "dessins/E.png",
    "drawingSvg": "dessins/E.svg",
    "source": "Rayons mesurés sur le modèle 3D + schéma explicatif",

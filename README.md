@@ -43,9 +43,9 @@ puis ouvrir INDUCTA depuis l'icône.
 | Élément | Fichier |
 |---|---|
 | Page | `index.html`, `css/inducta.css`, `js/inducta.js` (scène, stéréo, interactions), `js/dessin-anim.js` (4 animations) |
-| Modèle 3D | `modeles/moteur_inducta.glb` — 18 pièces + fixations, ≈ 90 000 triangles (plaque signalétique non allégée), Draco, 0,70 Mo (dont 0,24 Mo : texture de la grille du capot) |
+| Modèle 3D | `modeles/moteur_inducta.glb` — **taille réelle d'un 90L** (forme 132M réduite ×0,68), affiché agrandi ×1,838 dans `index.html` ; 18 pièces + fixations, ≈ 89 000 triangles (plaque signalétique non allégée), Draco, 0,70 Mo (dont 0,24 Mo : texture de la grille du capot) |
 | Fiches | `data/pieces.json` — `id, name, role, material, courseLink, drawing, source, validationStatus` + nœuds 3D et déplacements de la vue éclatée |
-| Dessins 2D | `dessins/*.svg` (source) et `*.png` (texture) — 18 pièces + entrefer |
+| Dessins 2D | `dessins/*.svg` (source) et `*.png` (texture) — 18 pièces + fixations (PV) + entrefer, alignés sur le modèle 3D |
 | Bibliothèques (hors ligne) | `lib/aframe-v1.6.0.min.js`, `lib/draco/` (décodeur Draco de three.js r164) |
 | Régénération | `outils/` — voir `outils/LISEZMOI.md` |
 | Ancien prototype | `v0_prototype/` (version du 25 nov. 2026, conservée telle quelle) |
@@ -77,6 +77,29 @@ de 28° et on glisse pour regarder sur les côtés (le paysage est conseillé).
   jupe en tôle (bourrelet, arrondi arrière) + face arrière plate avec une **texture alpha** (trous ronds en anneaux,
   6 nervures, moyeu plein), métal bleu, 3 vis gardées. Capot : 7 577 → **2 352 triangles** (groupe 14 : 8 723 → 3 498 ;
   modèle : 95 280 → 90 055). Le fichier `.blend` HD garde le vrai capot perforé (les dessins en sont tirés).
+
+## Taille 90L, roulements, dessins (5 déc. 2026)
+
+- Le moteur est réduit de **×0,68** (90 / 132) dans `outils/prep_export.py` : le `.glb` a la taille d'un vrai moteur
+  90L (≈ 0,34 m de long). Dans la phase « Comprendre », `index.html` l'affiche agrandi ×1,838 (= 1,25 / 0,68) : rien ne
+  change à l'écran. Pour la taille réelle (atelier), mettre `scale="1 1 1"`.
+- Roulements : **AV 6205-ZZ, AR 6204-ZZ** (flasques métalliques), d'après le catalogue WEG W22 Multimounting IE3
+  1,5 kW 4P 90S/L, produit 12928520 (https://www.weg.net/catalog/weg/HU/en/compare/12928520, consulté le 2026-12-05).
+  Textes changés dans `run_build.py` (plaque, gravure des bagues, noms) ; les joints noirs deviennent des flasques en acier.
+- Dessins 2D corrigés pour correspondre au modèle 3D : P01 (vue de dessus, bouts arrondis), P05 (28 encoches fermées
+  = 28 barres), P06 (barres inclinées ≈ 10°, mesurées sur le modèle), P07 (ailettes + masselottes, vue de bout),
+  P10 (coupe B–B au droit des pattes, repères), P14 (même paramètres que le capot 3D : `outils/capot.json`),
+  P15 (presse-étoupe, bouchon, câble), P16 (6 goujons), P18 (copie fidèle de la plaque 3D), **PV** (nouveau dessin).
+
+## Tests (5 déc. 2026, taille 90L + dessins)
+
+| Fonction | Statut |
+|---|---|
+| Vue éclatée : même aspect qu'avant (moteur ×0,68 affiché ×1,838) | ✅ Chrome PC |
+| Sélection par le regard : 5 boutons, boutons d'inspection, numéros (04 et 16 cachés comme avant) | ✅ Chrome PC (caméra orientée par script) |
+| Pièce inspectée (P03, P10, P11, P15, P18) + plaque lisible au zoom (6205-ZZ / 6204-ZZ) | ✅ Chrome PC |
+| 20 dessins chargés, dont PV ; fiche P06 avec la phrase sur l'inclinaison | ✅ Chrome PC |
+| Dans le casque réel | ⏳ **à tester par Ilyas** |
 
 ## Tests (5 déc. 2026, pièce droite + capot)
 
@@ -117,14 +140,13 @@ de 28° et on glisse pour regarder sur les côtés (le paysage est conseillé).
 - Pas de correction de la déformation des lentilles du casque (à ajouter si l'image est gênante).
 - La manette d'un casque à téléphone peut envoyer des touches, des clics ou des événements « gamepad » :
   les trois sont gérés, mais le bon réglage dépend du modèle (à vérifier).
-- L'entrefer réel (≈ 0,4 mm dans le modèle) est invisible à l'échelle : il est montré sur un modèle simplifié, agrandi.
+- L'entrefer réel (≈ 0,3 mm dans le modèle à la taille 90L) est invisible à l'échelle : il est montré sur un modèle simplifié, agrandi.
 - Plaque signalétique : valeurs du catalogue WEG W22 IE3 1,5 kW 4P (moteur de référence de la vidéo), marque fictive « INDUCTA ».
-  La **forme** de la carcasse reste celle du modèle 132M (choix assumé) ; les roulements gravés (6308 / 6208) sont ceux du modèle 3D.
+  La **forme** de la carcasse reste celle du 132M, ramenée à la taille 90L (×0,68) ; roulements 6205-ZZ / 6204-ZZ (catalogue WEG).
+  Les dimensions des roulements dans le modèle sont celles du 132M × 0,68 (proches, pas identiques à un 6205 / 6204).
 - Zoom au-delà d'environ ×1,4 : une grosse pièce passe devant le bord intérieur de la fiche et du dessin
   (jamais devant le moteur éclaté).
 - Mode casque, tête droite : la rangée principale (« Ouvrir… Quitter le casque ») touche le bord de chaque œil ;
   elle est entière dès qu'on baisse un peu les yeux pour la viser.
-- Écarts entre certaines pièces 3D et leur dessin 2D (P01, P05, P06, P07, P10, P14, P15, P16, P18, PV sans dessin) :
-  liste dans le `journal_de_bord.md` du projet (5 déc. 2026), non corrigés.
 - Les numéros 04 (arbre) et 16 (plaque à bornes) peuvent être cachés par d'autres pièces depuis la position de départ :
   on les choisit alors dans la « Liste des pièces ».
