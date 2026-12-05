@@ -36,6 +36,9 @@
     vitRot: 1.6,              // rad/s
     autoRot: 0.35,            // rad/s quand on ne touche à rien
     barre: { bw: 0.185, pas: 0.198 },   // m : boutons du bas (largeur, écart centre à centre)
+    // bandeau du haut : à 1,6 m, bord haut à 28° (entier dans chaque œil en regardant droit devant),
+    // bas à ≈ 21,5° (au-dessus du numéro le plus haut, 15, à 17,6°, et du haut de la liste, 20,6°)
+    bandeau: { dist: 1.6, haut: 28, largeur: 0.965, pxm: 1200, taille: { etape: 1.23, titre: 1.45, consigne: 1.3 } },   // tailles en degrés
     // pièce ouverte : az = angle (°) vu de l'œil, + à gauche ; d = distance horizontale (m) ; y = hauteur du centre (m)
     inspect: {
       fiche: { az: 28, d: 1.05, y: 1.5 },                   // bord intérieur juste à côté de la pièce (sans la cacher)
@@ -311,15 +314,37 @@
       this.reticule.visible = false;
 
       // panneau d'information (en haut)
-      this.info = ajout(panneau(1.55, 0.27, 1600, (g, W, H, titre, texte) => {
-        rr(g, 4, 4, W - 8, H - 8, 30); g.fillStyle = 'rgba(12,22,40,0.9)'; g.fill();
+      // Bandeau du haut : étape · titre · consigne sur une ligne. Tailles données en degrés (ce que voit l'œil),
+      // puis converties en pixels : le bandeau fait face à l'œil, à B.dist mètres.
+      const B = R.bandeau, PXD = B.dist * Math.PI / 180 * B.pxm;            // pixels par degré
+      const fE = Math.round(B.taille.etape * PXD), fT = Math.round(B.taille.titre * PXD), fC = Math.round(B.taille.consigne * PXD);
+      const pad = Math.round(0.5 * PXD), hE = Math.round(fE * 1.4), gap = Math.round(0.25 * PXD);
+      const Hpx = pad + hE + gap + Math.round(fT * 1.2) + gap + Math.round(fC * 1.2) + pad;
+      const BW = B.largeur, BH = Hpx / B.pxm;
+      this.info = ajout(panneau(BW, BH, Math.round(BW * B.pxm), (g, W, H, texte) => {
+        rr(g, 4, 4, W - 8, H - 8, 30); g.fillStyle = '#0c1628'; g.fill();
         g.lineWidth = 5; g.strokeStyle = '#4da3ff'; g.stroke();
-        g.fillStyle = '#4da3ff'; g.font = 'bold 50px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(titre, W / 2, 70);
-        g.fillStyle = '#ffffff'; g.font = '40px Arial, sans-serif';
-        wrap(g, texte, W - 80).slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 140 + i * 50));
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        // étiquette d'étape
+        g.font = 'bold ' + fE + 'px Arial, sans-serif';
+        const etape = 'Étape 1 / 2 · Comprendre', we = g.measureText(etape).width + fE * 1.2;
+        rr(g, (W - we) / 2, pad, we, hE, hE / 2); g.fillStyle = '#1f5d99'; g.fill();
+        g.fillStyle = '#ffffff'; g.fillText(etape, W / 2, pad + hE / 2 + 2);
+        // titre
+        let y = pad + hE + gap + fT * 0.6;
+        g.font = 'bold ' + fT + 'px Arial, sans-serif'; g.fillStyle = '#4da3ff';
+        g.fillText('INDUCTA · Comprendre le moteur asynchrone', W / 2, y);
+        // consigne : une seule ligne (si elle déborde, on le signale au lieu de réduire le texte)
+        y += fT * 0.6 + gap + fC * 0.6;
+        g.font = fC + 'px Arial, sans-serif'; g.fillStyle = '#ffffff';
+        if (g.measureText(texte).width > W - 2 * pad) console.warn('Consigne trop longue pour une ligne :', texte);
+        g.fillText(texte, W / 2, y);
       }));
-      this.info.position.set(0, 2.42, -1.8);   // plus haut qu'avant : espace net au-dessus des numéros
+      // position : bord haut à B.haut degrés au-dessus de l'horizon, face à l'œil
+      const ec = (B.haut * Math.PI / 180) - (BH / 2) / B.dist;               // élévation du centre
+      this.info.position.set(0, 1.6 + B.dist * Math.sin(ec), -B.dist * Math.cos(ec));
+      this.info.rotation.x = ec;
+      this.basBandeau = ec - (BH / 2) / B.dist;                              // élévation du bas du bandeau (rad)
 
       // rangée principale (sous le moteur)
       this.rangee = new THREE.Group(); this.rangee.position.set(0, 0.95, -1.0); this.rangee.rotation.x = -0.42; sc.add(this.rangee);
@@ -804,7 +829,7 @@
         if (gr.badge && gr.coteBadge === 'haut' && this.badges.visible) y = gr.badge.position.y + R.eclate.badge / 2 + 0.065;
         const r = Math.hypot(c.x, c.z), k = Math.max(0.2, r - 0.25) / r, d = r * k;
         // le nom ne doit pas toucher le bandeau : sinon on le met sous la pièce
-        const I = this.info.position, limite = Math.atan2(I.y - 0.135 - 1.6, -I.z) - 0.03;
+        const limite = this.basBandeau - 0.03;
         if (Math.atan2(y + 0.0425 - 1.6, d) > limite) y = box.min.y - 0.07;
         this.etiquette.position.set(c.x * k, y, c.z * k);
         this.etiquette.visible = true;
@@ -947,18 +972,16 @@
         this.bGrand.userData.set('desact', false);
         this.fiche.visible = !this.grand; this.pivot.visible = !this.grand; this.rangeeI.visible = !this.grand;
       }
-      const choix = regard ? 'garde le regard dessus (ou appuie sur le bouton)' : 'clique ou touche';
-      let titre = 'INDUCTA — Comprendre le moteur asynchrone', txt;
-      if (this.etat === 'chargement') txt = 'Chargement…';
-      else if (this.etat === 'inspect' && this.insp) {
-        const p = this.pieces[this.insp.id]; titre = p.num + ' · ' + p.name;
-        txt = this.grand ? 'Dessin agrandi. « Réduire le dessin » pour revenir.' :
-          '◀ ▲ ▼ ▶ tourner · − + zoom · « Retour » remet la pièce à sa place.';
-      } else if (this.listeOuverte) txt = 'Choisis une pièce dans la liste : ' + choix + '.';
+      // consigne courte, sur une ligne ; « Vise » en casque (regard), « Clique » à l'écran
+      const v = regard ? 'Vise' : 'Clique';
+      let txt;
+      if (this.etat === 'chargement') txt = 'Chargement du moteur…';
+      else if (this.etat === 'inspect' && this.insp) txt = this.grand ? 'Dessin agrandi · « Réduire le dessin » pour revenir' : '◀ ▲ ▼ ▶ tourner · − + zoom · « Retour » pour finir';
+      else if (this.listeOuverte) txt = v + ' une pièce de la liste pour l\'ouvrir';
       else if (this.t !== this.cible) txt = ouvert ? 'Ouverture du moteur…' : 'Fermeture du moteur…';
-      else if (!ouvert) txt = 'Moteur monté. « Ouvrir le moteur » pour voir toutes ses pièces (' + choix + ').';
-      else txt = 'Choisis une pièce ou un numéro : ' + choix + '. Petites pièces : « Liste des pièces ».';
-      this.info.userData.redraw(titre, txt);
+      else if (!ouvert) txt = v + ' « Ouvrir » pour voir toutes les pièces du moteur';
+      else txt = v + ' une pièce ou un numéro · petites pièces : « Liste »';
+      this.info.userData.redraw(txt);
     },
 
     /* ---------------- vue éclatée ---------------- */
