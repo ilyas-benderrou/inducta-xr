@@ -86,7 +86,7 @@ def deux(a, b, la, lb, axa=None, axb=None, ra=0.5, **kw):
     s2, _, _ = vue_coupe(b, (x + wa, y, w - wa, h), lb, axb, **kw)
     return s1 + '\n' + s2 + f'\n<line x1="{x+wa:.0f}" y1="{y+10}" x2="{x+wa:.0f}" y2="{y+h-10}" stroke="#c9c1ae" stroke-width="1"/>'
 
-SRC = 'Source : coupes calculées sur le modèle 3D INDUCTA (IEC 132M, 4 kW)'
+SRC = 'Source : coupes calculées sur le modèle 3D INDUCTA'
 SRC_C = 'Source : schéma de cours (lycée technique / BTS) dessiné pour INDUCTA'
 D = {}
 def save(fid, svg): open(OUT + fid + '.svg', 'w', encoding='utf-8').write(svg); D[fid] = True
@@ -230,7 +230,7 @@ def p17():
             c.append(f'<line x1="{a}" y1="{b+26}" x2="{a}" y2="{b+110}" stroke="{INK}" stroke-width="3"/>' + T(a, b + 135, L, 22, b=True))
         c.append(T(ox + 210, 200, titre, 26, b=True))
     c.append(T(600, 655, 'Barrettes en laiton (jaune). Le couplage dépend de la tension du réseau et de la plaque signalétique.', 18, it=True))
-    c.append(T(600, 682, 'Exemple du modèle 3D : plaque Δ 400 V / Y 690 V → sur un réseau 400 V, couplage TRIANGLE.', 18, it=True))
+    c.append(T(600, 682, 'Exemple du modèle 3D : plaque Δ 230 V / Y 400 V → sur un réseau 400 V, couplage ÉTOILE.', 18, it=True))
     return page('17', 'Barrettes de couplage', 'Positions des barrettes pour les couplages étoile et triangle', ''.join(c), SRC_C)
 save('P17', p17())
 
@@ -239,17 +239,17 @@ def p18():
     for (a, b) in ((140, 180), (780, 180), (140, 560), (780, 560)):
         c.append(f'<circle cx="{a}" cy="{b}" r="9" fill="#9aa3ab" stroke="{INK}"/>')
     L = [(600, 215, 'MOTEUR ASYNCHRONE TRIPHASÉ  ·  Mot. 3~  ·  IEC 60034-1', 17, True),
-         (600, 262, 'Type IA 132 M4        N° 2611-0132        45 kg', 22, False),
-         (600, 318, '4 kW      S1      IP55      Cl. F      IC 411', 26, True),
-         (600, 376, 'Δ 400 V   8,2 A        Y 690 V   4,7 A', 30, True),
-         (600, 430, '50 Hz        1440 tr/min        cos φ 0,82', 26, False),
+         (600, 262, 'Type IA 90 L4        N° 2611-0090        23 kg', 22, False),
+         (600, 318, '1,5 kW      S1      IP55      Cl. F      IC 411', 26, True),
+         (600, 376, 'Δ 230 V   5,81 A        Y 400 V   3,34 A', 30, True),
+         (600, 430, '50 Hz        1450 tr/min        cos φ 0,76', 26, False),
          (600, 484, 'Roul. AV 6308-2RS        AR 6208-2RS', 20, False),
-         (600, 530, 'T.amb 40 °C        Alt. 1000 m', 20, False)]
+         (600, 530, 'IE3   η 85,3 %        T.amb 40 °C', 20, False)]
     for (a, b, t, s, bb) in L: c.append(T(a - 140, b, t, s, b=bb))
     notes = [(820, 318, '← puissance UTILE (mécanique)'), (820, 376, '← tension / courant selon le couplage'),
              (820, 430, '← vitesse < 1500 tr/min (glissement)')]
     for (a, b, t) in notes: c.append(T(a, b - 6, t, 16, a='start', c='#b03a2e', b=True))
-    c.append(T(600, 640, 'Reproduction de la plaque gravée sur le modèle 3D INDUCTA (valeurs typiques d\'un moteur 4 kW, à vérifier).', 17, it=True))
+    c.append(T(600, 640, 'Reproduction de la plaque gravée sur le modèle 3D INDUCTA (valeurs du catalogue WEG W22 IE3 1,5 kW 4P, marque fictive).', 17, it=True))
     return page('18', 'Plaque signalétique', 'Lecture des caractéristiques nominales', ''.join(c), 'Source : plaque du modèle 3D INDUCTA (pas une plaque constructeur réelle)')
 save('P18', p18())
 
@@ -275,8 +275,16 @@ print(sorted(D))
 
 # conversion PNG (textures pour la VR) — nécessite rsvg-convert (librsvg)
 import subprocess, shutil
+import os, pathlib
+EDGE = [p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+                    r'C:\Program Files\Google\Chrome\Application\chrome.exe') if os.path.exists(p)]
 if shutil.which('rsvg-convert'):
     for fid in D:
         subprocess.run(['rsvg-convert', '-w', '1200', '-h', '800', OUT + fid + '.svg', '-o', OUT + fid + '.png'], check=True)
+elif EDGE:   # Windows : navigateur sans fenêtre (Edge ou Chrome)
+    for fid in D:
+        svg = pathlib.Path(OUT + fid + '.svg').resolve().as_uri()
+        subprocess.run([EDGE[0], '--headless=new', '--disable-gpu', '--hide-scrollbars', '--window-size=1200,800',
+                        '--screenshot=' + os.path.abspath(OUT + fid + '.png'), svg], check=True, capture_output=True)
 else:
     print('rsvg-convert absent : convertir les SVG en PNG 1200 × 800 avec un autre outil (Inkscape…)')
