@@ -9,6 +9,7 @@ Lancer depuis ce dossier `outils/`, dans l'ordre :
 | 1 | `python run_build.py` | construit le moteur, note la position **montée** et **éclatée** de chaque objet → `objets.json`, `moteur_B_eclate.blend` |
 | 2 | `python prep_export.py` | remet le moteur monté, sépare la cage (28 barres / 2 anneaux), regroupe les objets en 18 pièces + fixations, allège (480 k → 88 k triangles), matériaux simples → `moteur_B_vr.blend`, `eclate.json`, `groupes.json`, `moteur_B_monte_hd.blend` |
 | 3 | `python export_glb.py draco` | exporte `../modeles/moteur_inducta.glb` (compression Draco) |
+| 3 bis | `blender -b --factory-startup -P capot_p14.py -- ../modeles/moteur_inducta.glb ../modeles/moteur_inducta.glb` | remplace la forme du capot (P14_00) abîmée par la décimation par un capot propre (coque évasée, nervures, grille, 3 fixations) ; tous les autres nœuds restent identiques |
 | 4 | `python sections.py` | calcule les coupes 2D (plans de coupe) sur le modèle complet → `sections.json` |
 | 5 | `python make_drawings.py` | dessine les 19 planches SVG + PNG dans `../dessins/` (PNG : `rsvg-convert` nécessaire) |
 | 6 | `python make_data.py` | écrit `../data/pieces.json` (fiches du plan ChatGPT + nœuds 3D + déplacements) |
