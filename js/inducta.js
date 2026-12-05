@@ -21,9 +21,9 @@
     tailleInspect: 0.18,      // m : taille de la pièce dans la zone d'inspection (à côté du moteur)
     zoomMax: 2,               // zoom maxi de la pièce inspectée (au-delà, elle cache le moteur)
     posInspect: new V3(-0.25, 1.24, -0.92),   // recalculée par disposition()
-    vitRot: 1.6,              // rad/s
-    autoRot: 0.35             // rad/s quand on ne touche à rien
+    vitRot: 1.6               // rad/s
   };
+  const Q0 = new THREE.Quaternion(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), AXE_Y = new V3(0, 1, 0);
 
   /* ------------------------------------------------------------------ */
   /* Disposition en arc : chaque panneau est placé par (angle horizontal, */
@@ -42,6 +42,37 @@
   }
   // distance mini pour qu'un panneau centré tienne dans le champ
   const distPourTenir = (demiLargeur, A, dMin) => Math.max(dMin, demiLargeur / Math.tan(A * D2R));
+
+  /* ------------------------------------------------------------------ */
+  /* Vue de présentation de chaque pièce inspectée : la pièce arrive      */
+  /* DROITE, face à l'apprenant, sans inclinaison.                       */
+  /* face = direction du modèle (repère glTF) tournée vers l'apprenant,   */
+  /* haut = direction du modèle tournée vers le haut.                     */
+  /* Repère du modèle : X = axe du moteur (+X côté ventilateur), Y = haut, */
+  /* +Z = côté de la plaque signalétique.                                */
+  /* ------------------------------------------------------------------ */
+  const VUES = {
+    profil: { face: [0, 0, 1], haut: [0, 1, 0] },    // de côté, axe horizontal
+    arriere: { face: [1, 0, 0], haut: [0, 1, 0] },   // de face, côté ventilateur
+    avant: { face: [-1, 0, 0], haut: [0, 1, 0] },    // de face, côté accouplement
+    dessus: { face: [0, 1, 0], haut: [0, 0, -1] },   // vue de dessus (repères U1… lisibles)
+    plaque: { face: [0, 0.2588, 0.9659], haut: [0, 0.9659, -0.2588] }   // normale de la plaque (165°)
+  };
+  const VUE_PIECE = {
+    P01: 'dessus', P02: 'avant', P03: 'avant', P04: 'profil', P05: 'arriere', P06: 'profil', P07: 'arriere',
+    P08: 'arriere', P09: 'profil', P10: 'profil', P11: 'arriere', P12: 'arriere', P13: 'arriere', P14: 'arriere',
+    P15: 'profil', P16: 'dessus', P17: 'dessus', P18: 'plaque', PV: 'profil', E: 'arriere'
+  };
+  // rotation qui amène la vue choisie face à la direction « versTete » (horizontale), haut en haut
+  // morceaux qui ne comptent pas pour la taille d'inspection (sinon la pièce paraît minuscule)
+  const HORS_MESURE = { P15: ['P15_07'] };   // câble d'alimentation (21 cm, sort vers l'avant)
+  function quatVue(nom, versTete) {
+    const v = VUES[nom] || VUES.profil;
+    const zs = new V3().fromArray(v.face).normalize(), ys = new V3().fromArray(v.haut).normalize(), xs = new V3().crossVectors(ys, zs);
+    const zt = versTete.clone().setY(0).normalize(), yt = new V3(0, 1, 0), xt = new V3().crossVectors(yt, zt);
+    const Ms = new THREE.Matrix4().makeBasis(xs, ys, zs), Mt = new THREE.Matrix4().makeBasis(xt, yt, zt);
+    return new THREE.Quaternion().setFromRotationMatrix(Mt.multiply(Ms.transpose()));
+  }
 
   /* ------------------------------------------------------------------ */
   /* Outils canvas                                                       */
@@ -324,8 +355,8 @@
       this.bRetour = ajout(bouton('Retour', 0.2, 0.072, 'retour', { couleur: 'rgba(90,30,30,0.92)' }), this.rangeeI);
       this.bRetour.position.set(0.34, 0, 0);
       this.rangeeD = new THREE.Group(); this.ui.add(this.rangeeD);
-      this.bGrand = ajout(bouton('Agrandir le dessin', 0.29, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.155, 0, 0);
-      this.bAnim = ajout(bouton('Animation', 0.29, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.155, 0, 0);
+      this.bGrand = ajout(bouton('Agrandir le dessin', 0.25, 0.07, 'grand'), this.rangeeD); this.bGrand.position.set(-0.135, 0, 0);
+      this.bAnim = ajout(bouton('Animation', 0.25, 0.07, 'anim'), this.rangeeD); this.bAnim.position.set(0.135, 0, 0);
       this.disposition();
     },
 
@@ -347,21 +378,28 @@
       const A = clamp(this.demiChamp() - 3, 28, 40); this.A = A;
       const atanD = (x, d) => Math.atan(x / d) / D2R;
       // bandeau d'information (en haut)
+      // Le moteur éclaté occupe la bande −2° … −29° (sous le regard) : en inspection, rien ne descend
+      // sous −2° au centre, sauf la rangée ◀ ▲ ▼ ▶ (tout en bas, sous les pièces).
       const dInfo = distPourTenir(0.775, A, 1.8);
-      surArc(this.info, 0, 21, dInfo);
+      surArc(this.info, 0, 30.2, dInfo);
       // rangée principale (sous la vue) et liste des pièces (au centre)
       const dRang = distPourTenir(0.715, A - 1, 1.0);
-      surArc(this.rangee, 0, -30, dRang);
+      surArc(this.rangee, 0, -32, dRang);
       surArc(this.liste, 0, -4, distPourTenir(0.67, A - 1, 1.0));
-      // inspection : fiche à gauche, dessin à droite, la pièce à gauche du moteur (plus bas)
-      const dP = 1.1;
-      surArc(this.fiche, -(A - atanD(0.26, dP)), 2, dP);
-      this.posDessin = { lacet: A - atanD(0.3225, dP), tangage: 4, d: dP };
-      const dI = 1.0, lacI = -15, tanI = -19;
+      // inspection : fiche à gauche, dessin à droite (boutons du dessin AU-DESSUS du dessin),
+      // la pièce au centre, entre les deux, à hauteur des yeux (au-dessus du moteur éclaté)
+      const dF = 1.1, dD = 1.15;
+      const lacF = -(A - atanD(0.26, dF)), lacD = A - atanD(0.3225, dD);
+      surArc(this.fiche, lacF, 7, dF);
+      this.posDessin = { lacet: lacD, tangage: 11, d: dD };
+      const bordF = lacF + atanD(0.26, dF), bordD = lacD - atanD(0.3225, dD);   // bords intérieurs
+      const dI = 0.95, lacI = (bordF + bordD) / 2, tanI = 6;
+      this.trouPiece = bordD - bordF;                                             // largeur libre (degrés)
       surArc(this.pivotRepere || (this.pivotRepere = new THREE.Object3D()), lacI, tanI, dI);
       R.posInspect.copy(this.pivotRepere.position);
       surArc(this.fondPiece, lacI, tanI, dI + 0.14);
-      surArc(this.rangeeI, lacetDansChamp(-10, 0.41, 0.95, A), -30, 0.95);
+      this.fondPiece.scale.setScalar(Math.min(1, Math.tan((this.trouPiece / 2 - 0.5) * D2R) * (dI + 0.14) / 0.153));
+      surArc(this.rangeeI, lacetDansChamp(-14, 0.41, 0.95, A), -31, 0.95);
       this.placerDessin(this.grand);
     },
 
@@ -413,7 +451,7 @@
         c.fillStyle = '#3fb7ff'; c.font = 'bold 58px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText('entrefer (épaisseur exagérée)', W / 2, H / 2 + 3);
       });
-      lab.userData.redraw(); lab.position.set(0, 0.15, 0); g.add(lab);
+      lab.userData.redraw(); lab.position.set(0, 0.15, 0); lab.rotation.y = Math.PI / 2; g.add(lab);   // lisible en vue « arrière » (axe face à soi)
       g.visible = false; this.el.object3D.add(g); this.entrefer = g;
     },
 
@@ -548,7 +586,7 @@
       }
       const T = this.touches || {};
       if (T.ArrowLeft) ax -= 1; if (T.ArrowRight) ax += 1; if (T.ArrowUp) ay -= 1; if (T.ArrowDown) ay += 1;
-      if ((ax || ay) && this.insp) { this.insp.ry += ax * R.vitRot * dt; this.insp.rx += ay * R.vitRot * dt; this.insp.auto = 0; }
+      if ((ax || ay) && this.insp) { this.insp.ry += ax * R.vitRot * dt; this.insp.rx += ay * R.vitRot * dt; }
     },
 
     /* ---------------- survol / regard ---------------- */
@@ -630,12 +668,12 @@
       if (this.etat === 'inspect') this.action('retour');
       else if (this.listeOuverte) this.action('liste');
     },
-    rotPas(a) { if (!this.insp) return; const s = 0.45; this.insp.auto = 0;
+    rotPas(a) { if (!this.insp) return; const s = 0.45;
       if (a === 'rg') this.insp.ry -= s; if (a === 'rd') this.insp.ry += s; if (a === 'rh') this.insp.rx -= s; if (a === 'rb') this.insp.rx += s; },
     zoomPas(f) { if (this.insp) this.insp.zoom = clamp(this.insp.zoom * f, 0.45, R.zoomMax); },
     continu(a, dt) {
       if (!this.insp) return;
-      const v = R.vitRot * dt; this.insp.auto = 0;
+      const v = R.vitRot * dt;
       if (a === 'rg') this.insp.ry -= v; if (a === 'rd') this.insp.ry += v; if (a === 'rh') this.insp.rx -= v; if (a === 'rb') this.insp.rx += v;
       if (a === 'zp') this.insp.zoom = clamp(this.insp.zoom * (1 + 0.8 * dt), 0.45, R.zoomMax);
       if (a === 'zm') this.insp.zoom = clamp(this.insp.zoom / (1 + 0.8 * dt), 0.45, R.zoomMax);
@@ -652,16 +690,25 @@
         obj = this.entrefer; obj.visible = true; obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0); obj.scale.setScalar(1);
         c.set(0, 1.47, -1.2); box.setFromObject(obj); box.getSize(s); this.pivot.position.copy(c); this.pivot.add(obj);
       } else {
-        obj = this.groupes[id].obj;
+        const gr = this.groupes[id]; obj = gr.obj;
+        // la pièce est présentée ASSEMBLÉE (ses morceaux reviennent à leur place) : on mesure dans cet état
+        const avant = gr.noeuds.map(n => n.o.position.clone());
+        gr.noeuds.forEach(n => n.o.position.copy(n.base));
         sc.updateMatrixWorld(true);
-        box.setFromObject(obj); box.getCenter(c); box.getSize(s);
+        box.makeEmpty();
+        for (const n of gr.noeuds) if (!(HORS_MESURE[id] || []).includes(n.o.name)) box.expandByObject(n.o);
+        box.getCenter(c); box.getSize(s);
+        gr.noeuds.forEach((n, i) => n.o.position.copy(avant[i]));
+        sc.updateMatrixWorld(true);
         this.pivot.position.copy(c); this.pivot.quaternion.identity(); this.pivot.scale.setScalar(1); this.pivot.updateMatrixWorld(true);
         this.sauve = { obj, parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone(), sca: obj.scale.clone() };
         this.pivot.attach(obj);
         this.surligner(id, false);
       }
       const dim = Math.max(s.x, s.y, s.z) || 0.1;
-      this.insp = { id, obj, de: c.clone(), k: 0, sens: 1, s1: R.tailleInspect / dim, rx: 0.45, ry: -0.5, zoom: 1, auto: 1, zone: !!p.zone };
+      const versTete = TETE.clone().sub(R.posInspect);
+      this.insp = { id, obj, de: c.clone(), k: 0, sens: 1, s1: R.tailleInspect / dim, rx: 0, ry: 0, zoom: 1, zone: !!p.zone,
+        qVue: quatVue(VUE_PIECE[id], versTete), droite: new V3(0, 1, 0).cross(versTete.setY(0).normalize()) };
       this.pivot.quaternion.identity();
       this.etat = 'inspect';
       this.fiche.userData.redraw(p);
@@ -681,6 +728,7 @@
       else {
         const S = this.sauve; S.parent.add(S.obj);
         S.obj.position.copy(S.pos); S.obj.quaternion.copy(S.quat); S.obj.scale.copy(S.sca);
+        this.appliquerEclate(this.t);          // les morceaux du groupe reprennent leur place dans l'éclaté
       }
       this.insp = null; this.etat = this.cible ? 'eclate' : 'monte';
       this.majUI();
@@ -716,14 +764,15 @@
     placerDessin(grand) {
       const d = this.cadreDessin, A = this.A || 36, atanD = (x, dd) => Math.atan(x / dd) / D2R;
       if (grand) {                                   // dessin agrandi au centre, le plus grand possible
+        // (le bandeau d'information est masqué : les boutons passent au-dessus du dessin)
         const k = 1.7, dG = distPourTenir(0.3225 * k, A - 1, 0.9);
-        d.scale.setScalar(k); surArc(d, 0, 3, dG);
-        surArc(this.rangeeD, 0, 3 - atanD(0.215 * k, dG) - 6, dG - 0.08);
+        d.scale.setScalar(k); surArc(d, 0, 0, dG);
+        surArc(this.rangeeD, 0, atanD(0.215 * k, dG) + 3.5, dG - 0.08);
       } else {
         const P = this.posDessin;
         d.scale.setScalar(1); surArc(d, P.lacet, P.tangage, P.d);
-        const dR = P.d - 0.08;
-        surArc(this.rangeeD, lacetDansChamp(P.lacet, 0.31, dR, A), P.tangage - atanD(0.215, P.d) - 5.5, dR);
+        const dR = P.d - 0.05;
+        surArc(this.rangeeD, lacetDansChamp(P.lacet, 0.265, dR, A), P.tangage + atanD(0.215, P.d) + 2.2, dR);
       }
     },
 
@@ -738,6 +787,7 @@
       this.rangee.visible = this.etat !== 'inspect';
       this.liste.visible = this.listeOuverte && this.etat !== 'inspect';
       this.ui.visible = this.etat === 'inspect';
+      if (!this.ui.visible) this.info.visible = true;
       this.badges && (this.badges.visible = this.etat === 'eclate' && this.t === 1 && !this.listeOuverte);
       this.reticule.visible = regard;
       if (this.ui.visible && this.insp) {
@@ -746,6 +796,7 @@
         this.bAnim.userData.set('texte', this.anim ? 'Voir le dessin 2D' : 'Animation : ' + (a ? window.INDUCTA_ANIM.titres[a] : ''));
         this.bGrand.userData.set('texte', this.grand ? 'Réduire le dessin' : 'Agrandir le dessin');
         this.bGrand.userData.set('desact', false);
+        this.info.visible = !this.grand;
         this.fiche.visible = !this.grand; this.pivot.visible = !this.grand; this.fondPiece.visible = !this.grand; this.rangeeI.visible = !this.grand;
       }
       const choix = regard ? 'garde le regard dessus (ou appuie sur le bouton)' : 'clique ou touche';
@@ -817,10 +868,14 @@
         I.k = clamp(I.k + I.sens * dt / 0.7, 0, 1);
         const e = ease(I.k);
         this.pivot.position.lerpVectors(I.de, R.posInspect, e);
-        if (I.auto && I.sens > 0) I.ry += R.autoRot * dt * Math.min(1, I.auto += dt * 0.2);
         const sc = 1 + (I.s1 * I.zoom - 1) * e;
         this.pivot.scale.setScalar(sc);
-        this.pivot.rotation.set(I.rx * e, I.ry * e, 0, 'YXZ');
+        const gr = !I.zone && this.groupes[I.id];
+        if (gr) for (const n of gr.noeuds) n.o.position.copy(n.base).addScaledVector(n.d, 1 - e);
+        // vue droite (qVue), puis les rotations de l'apprenant : ◀ ▶ autour de la verticale,
+        // ▲ ▼ autour de l'axe horizontal face à lui ; « Retour » : on revient vers la position dans le moteur
+        QA.setFromAxisAngle(AXE_Y, I.ry).multiply(QB.setFromAxisAngle(I.droite, I.rx)).multiply(I.qVue);
+        this.pivot.quaternion.slerpQuaternions(Q0, QA, e);
         if (I.sens < 0 && I.k === 0) this.finInspection();
       }
       // animation pédagogique
