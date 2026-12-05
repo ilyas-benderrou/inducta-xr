@@ -21,7 +21,19 @@
     tailleInspect: 0.34,      // m : taille de la pièce dans la zone d'inspection
     posInspect: new V3(0, 1.5, -0.78),
     vitRot: 1.6,              // rad/s
-    autoRot: 0.35             // rad/s quand on ne touche à rien
+    autoRot: 0.35,            // rad/s quand on ne touche à rien
+    // vue éclatée sur 2 rangées : devant (bas) la partie tournante + paliers avant, derrière (haut) la partie fixe
+    eclate: {
+      k: 1.2,                 // agrandissement du moteur éclaté (par rapport au moteur monté)
+      zMilieu: -1.68,         // m : profondeur du milieu des deux rangées
+      ecartZ: 0.32,           // m : distance avant / arrière entre les deux rangées
+      ecartY: -0.04,          // m : espace vertical entre le haut de la rangée du bas et le bas de la rangée du haut
+                              //     (négatif : la perspective sépare déjà les rangées, la rangée du haut étant plus loin)
+      rangeeBas: ['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P11'],
+      badge: 0.085,           // m : diamètre d'une pastille de numéro
+      pasBadges: 0.1,         // m : écart minimal entre deux pastilles
+      marge: 0.06             // m : hauteur des pastilles au-dessus de leur rangée
+    }
   };
 
   /* ------------------------------------------------------------------ */
@@ -141,7 +153,7 @@
   /* ------------------------------------------------------------------ */
   AFRAME.registerComponent('inducta', {
     init() {
-      window.INDUCTA = this;
+      window.INDUCTA = this; this.reglages = R;
       this.mode = 'souris';            // 'souris' (3D écran) ou 'regard' (casque, WebXR)
       this.etat = 'chargement';        // chargement | monte | eclate | inspect
       this.t = 0; this.cible = 0;      // 0 = monté, 1 = éclaté
@@ -233,7 +245,7 @@
         g.fillStyle = '#ffffff'; g.font = '40px Arial, sans-serif';
         wrap(g, texte, W - 80).slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 140 + i * 50));
       }));
-      this.info.position.set(0, 2.1, -1.8);
+      this.info.position.set(0, 2.34, -1.8);   // un peu plus haut : laisse la place aux numéros de la rangée du haut
 
       // rangée principale (sous le moteur)
       this.rangee = new THREE.Group(); this.rangee.position.set(0, 0.95, -1.0); this.rangee.rotation.x = -0.42; sc.add(this.rangee);
@@ -298,36 +310,124 @@
     },
 
     construireBadges() {
-      // hauteur : le point le plus bas (monté ou éclaté) juste au-dessus de l'établi
-      const bb = new THREE.Box3(); let ymin = 1e9;
-      [0, 1].forEach(t => { this.appliquerEclate(t); this.el.object3D.updateMatrixWorld(true); bb.setFromObject(this.racine); ymin = Math.min(ymin, bb.min.y); });
-      this.ent.object3D.position.y += 0.765 - ymin;
-      // positions éclatées : on place tout à t = 1, on mesure, on revient à t = 0
-      this.appliquerEclate(1);
-      this.el.object3D.updateMatrixWorld(true);
-      const box = new THREE.Box3(), c = new V3(), placees = [];
-      this.badges = new THREE.Group(); this.racine.add(this.badges); this.badges.visible = false;
-      Object.values(this.groupes).forEach(gr => {
-        const p = this.pieces[gr.id];
-        box.setFromObject(gr.obj); box.getCenter(c);
-        c.y = box.max.y + 0.045;
-        const loc = this.racine.worldToLocal(c.clone());
-        for (let k = 0; k < 12; k++) {          // éviter les badges qui se chevauchent
-          if (!placees.some(q => q.distanceTo(loc) < 0.055)) break;
-          loc.y += 0.055;
-        }
-        placees.push(loc.clone());
-        const b = panneau(0.06, 0.06, 160, (g, W, H, survol) => {
-          g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 6, 0, 2 * Math.PI);
-          g.fillStyle = survol ? '#f2b632' : 'rgba(16,38,66,0.95)'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
-          g.fillStyle = survol ? '#11161d' : '#fff'; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.fillText(p.num === '+' ? '+' : p.num, W / 2, H / 2 + 4);
-        });
-        b.userData.redraw(false);
-        b.position.copy(loc); b.userData.badge = gr.id; b.renderOrder = 5;
-        this.badges.add(b); gr.badge = b; this.pickables.push(b);
-      });
+      // moteur monté : posé sur l'établi (position et taille de départ)
+      const e3 = this.ent.object3D, bb = new THREE.Box3();
+      this.appliquerEclate(0); this.el.object3D.updateMatrixWorld(true);
+      bb.setFromObject(this.racine); e3.position.y += 0.765 - bb.min.y;
+      this.pose0 = { p: e3.position.clone(), s: e3.scale.x };
+      this.preparerRangees();
+      // numéros : on place tout à t = 1, on mesure, on revient à t = 0
+      this.appliquerEclate(1); this.el.object3D.updateMatrixWorld(true);
+      this.placerBadges();
       this.appliquerEclate(0);
+    },
+
+    // Vue éclatée sur 2 rangées. Chaque nœud reçoit un décalage (dans le repère de son parent)
+    // qui s'ajoute à son vecteur d'éclatement ; le moteur entier grandit de ×k pendant l'ouverture.
+    preparerRangees() {
+      const E = R.eclate, s0 = this.pose0.s, P0 = this.pose0.p, s1 = s0 * E.k, BAS = new Set(E.rangeeBas);
+      this.pose1 = null;
+      Object.values(this.groupes).forEach(gr => gr.noeuds.forEach(n => (n.off = null)));
+      this.appliquerEclate(1); this.el.object3D.updateMatrixWorld(true);
+      const bx = new THREE.Box3(), c = new V3();
+      let xBas = -1e9, xHaut = 1e9;
+      for (const gr of Object.values(this.groupes)) {
+        if (gr.id === 'PV') continue;
+        bx.setFromObject(gr.obj);
+        if (BAS.has(gr.id)) xBas = Math.max(xBas, bx.max.x); else xHaut = Math.min(xHaut, bx.min.x);
+      }
+      const coupe = (xBas + xHaut) / 2;                    // fixations (PV) : rangée choisie selon leur position
+      const mb = { bas: new THREE.Box3(), haut: new THREE.Box3() };
+      const versM = v => v.clone().sub(P0).divideScalar(s0); // monde -> repère du moteur (sans rotation)
+      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
+        bx.setFromObject(n.o);
+        if (gr.id === 'PV') { if (bx.isEmpty()) { n.rangee = 'haut'; continue; } bx.getCenter(c); n.rangee = c.x < coupe ? 'bas' : 'haut'; }
+        else n.rangee = BAS.has(gr.id) ? 'bas' : 'haut';
+        if (!bx.isEmpty()) { mb[n.rangee].expandByPoint(versM(bx.min)); mb[n.rangee].expandByPoint(versM(bx.max)); }
+      }
+      const cb = mb.bas.getCenter(new V3()), ch = mb.haut.getCenter(new V3()), zMil = (cb.z + ch.z) / 2, dz = E.ecartZ / s1;
+      const offM = {
+        bas: new V3(-cb.x, 0, zMil + dz / 2 - cb.z),
+        haut: new V3(-ch.x, mb.bas.max.y - mb.haut.min.y + E.ecartY / s1, zMil - dz / 2 - ch.z)
+      };
+      const w = new V3(), a = new V3(), b = new V3();
+      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
+        n.o.getWorldPosition(w);
+        a.copy(w); n.o.parent.worldToLocal(a);
+        b.copy(w).addScaledVector(offM[n.rangee], s0); n.o.parent.worldToLocal(b);
+        n.off = b.sub(a).clone();
+      }
+      this.pose1 = { p: new V3(0, 0.765 - s1 * mb.bas.min.y, E.zMilieu - s1 * zMil), s: s1 };
+      this.coupeRangees = coupe;
+    },
+
+    // Pastilles de numéros alignées au-dessus de chaque rangée, reliées à leur pièce par un trait fin.
+    placerBadges() {
+      const E = R.eclate, sc = this.el.object3D;
+      const oeil = new V3(0, 1.6, 0), ray = new THREE.Raycaster(), bx = new THREE.Box3();
+      this.badges = new THREE.Group(); this.badges.visible = false; sc.add(this.badges);
+      const rang = { bas: { haut: -1e9, z: -1e9, items: [] }, haut: { haut: -1e9, z: -1e9, items: [] } };
+      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
+        bx.setFromObject(n.o); if (bx.isEmpty()) continue;
+        const r = rang[n.rangee]; r.haut = Math.max(r.haut, bx.max.y); r.z = Math.max(r.z, bx.max.z);
+      }
+      // point d'accroche : le point le plus haut de la pièce qui est vu depuis l'œil
+      const ancre = gr => {
+        const pts = [];
+        gr.meshes.forEach(m => {
+          const pos = m.geometry.attributes.position, pas = Math.max(1, Math.floor(pos.count / 400));
+          for (let i = 0; i < pos.count; i += pas) pts.push(new V3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+        });
+        if (!pts.length) return bx.setFromObject(gr.obj).getCenter(new V3());
+        bx.setFromPoints(pts);
+        const nb = 9, cases = new Array(nb).fill(null), lx = bx.max.x - bx.min.x + 1e-6, cx = (bx.min.x + bx.max.x) / 2;
+        pts.forEach(p => { const k = clamp(Math.floor((p.x - bx.min.x) / lx * nb), 0, nb - 1); if (!cases[k] || p.y > cases[k].y) cases[k] = p; });
+        const cand = cases.filter(Boolean).sort((p, q) => Math.abs(p.x - cx) - Math.abs(q.x - cx));
+        for (const p of cand) {
+          const dir = p.clone().sub(oeil), d = dir.length();
+          ray.set(oeil, dir.normalize());
+          const h = ray.intersectObjects(this.pickables, false)[0];
+          if (!h || h.object.userData.gid === gr.id || h.distance > d - 0.01) return p;
+        }
+        return cand[0];
+      };
+      for (const gr of Object.values(this.groupes)) {
+        const r = gr.id === 'PV' ? 'haut' : gr.noeuds[0].rangee;
+        rang[r].items.push({ gr, a: ancre(gr) });
+      }
+      // écarter les pastilles d'une même rangée (au moins E.pasBadges entre deux centres)
+      const matTrait = new THREE.LineBasicMaterial({ color: 0xc9d4df, transparent: true, opacity: 0.75 });
+      for (const r of Object.values(rang)) {
+        const it = r.items.sort((p, q) => p.a.x - q.a.x);
+        it.forEach(o => (o.x = o.a.x));
+        for (let k = 0; k < 200; k++) {
+          let bouge = false;
+          for (let i = 0; i + 1 < it.length; i++) {
+            const manque = E.pasBadges - (it[i + 1].x - it[i].x);
+            if (manque > 1e-4) { it[i].x -= manque / 2; it[i + 1].x += manque / 2; bouge = true; }
+          }
+          if (!bouge) break;
+        }
+        const y = r.haut + E.marge, z = r.z + 0.02;
+        it.forEach(o => {
+          const p = this.pieces[o.gr.id];
+          const b = panneau(E.badge, E.badge, 160, (g, W, H, survol) => {
+            g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 6, 0, 2 * Math.PI);
+            g.fillStyle = survol ? '#f2b632' : 'rgba(16,38,66,0.95)'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
+            g.fillStyle = survol ? '#11161d' : '#fff'; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(p.num === '+' ? '+' : p.num, W / 2, H / 2 + 4);
+          });
+          b.userData.redraw(false);
+          b.position.set(o.x, y, z); b.userData.badge = o.gr.id; b.renderOrder = 5;
+          this.badges.add(b); o.gr.badge = b; this.pickables.push(b);
+          // trait fin du bas de la pastille jusqu'à la pièce + petit point d'accroche
+          const geo = new THREE.BufferGeometry().setFromPoints([new V3(o.x, y - E.badge / 2, z), o.a]);
+          const trait = new THREE.Line(geo, matTrait.clone()); trait.renderOrder = 4;
+          this.badges.add(trait); o.gr.trait = trait;
+          const point = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), new THREE.MeshBasicMaterial({ color: 0xc9d4df }));
+          point.position.copy(o.a); point.userData.face = true; this.badges.add(point);
+        });
+      }
     },
 
     construireEntrefer() {
@@ -523,10 +623,12 @@
       const gr = this.groupes[gid]; if (!gr) return;
       gr.meshes.forEach(m => m.material.emissive && m.material.emissive.setHex(on ? 0x2a4f88 : 0x000000));
       if (gr.badge) gr.badge.userData.redraw(on);
+      if (gr.trait) { gr.trait.material.color.setHex(on ? 0xf2b632 : 0xc9d4df); gr.trait.material.opacity = on ? 1 : 0.75; }
       if (on) {
         const p = this.pieces[gid], box = new THREE.Box3().setFromObject(gr.obj), c = box.getCenter(new V3());
         this.etiquette.userData.redraw(p.num + ' · ' + p.name);
-        this.etiquette.position.set(c.x, box.max.y + 0.11, c.z + 0.05);
+        // sur la pièce elle-même (devant elle) : ne cache plus les numéros alignés au-dessus des rangées
+        this.etiquette.position.set(c.x, c.y, box.max.z + 0.05);
         this.etiquette.visible = true;
       }
     },
@@ -676,13 +778,20 @@
 
     /* ---------------- vue éclatée ---------------- */
     appliquerEclate(t) {
-      const U = this.nPas - 1 + 4;
+      const U = this.nPas - 1 + 4, e = ease(t);
       for (const gr of Object.values(this.groupes)) {
         const l = ease(clamp((t * U - gr.pas) / 4, 0, 1));
-        for (const n of gr.noeuds) n.o.position.set(n.base.x + n.d.x * l, n.base.y + n.d.y * l, n.base.z + n.d.z * l);
+        for (const n of gr.noeuds) {
+          n.o.position.set(n.base.x + n.d.x * l, n.base.y + n.d.y * l, n.base.z + n.d.z * l);
+          if (n.off) n.o.position.addScaledVector(n.off, Math.max(e, l));   // passage sur 2 rangées
+        }
       }
-      const e = ease(t);
       this.racine.position.set(this.racineBase.x + this.decalage.x * e, this.racineBase.y + this.decalage.y * e, this.racineBase.z + this.decalage.z * e);
+      if (this.pose1) {                                              // le moteur grandit en s'ouvrant
+        const o = this.ent.object3D;
+        o.position.lerpVectors(this.pose0.p, this.pose1.p, e);
+        o.scale.setScalar(this.pose0.s + (this.pose1.s - this.pose0.s) * e);
+      }
     },
 
     /* ---------------- boucle ---------------- */
@@ -704,7 +813,7 @@
       const cam = this.el.camera, pc = new V3();
       if (cam) {
         cam.getWorldPosition(pc);
-        if (this.badges.visible) this.badges.children.forEach(b => b.lookAt(pc));
+        if (this.badges.visible) this.badges.children.forEach(b => { if (b.userData.badge || b.userData.face) b.lookAt(pc); });
         if (this.etiquette.visible) this.etiquette.lookAt(pc);
       }
       // manette / clavier
