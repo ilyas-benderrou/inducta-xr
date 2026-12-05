@@ -1,0 +1,214 @@
+# -*- coding: utf-8 -*-
+"""ROBOT ASSISTANT d'INDUCTA — design original, low-poly (budget ≤ 12 000 triangles).
+
+Lancer depuis outils/ :
+  "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --factory-startup -P atelier_robot.py -- --rendu
+
+Sorties :
+  ../../05_assets_3d/atelier/glb/robot_assistant.glb
+  ../../04_conception/captures_vr/2026-12-05_robot_{face,3-4,cote,gros_plan}.png   (avec --rendu)
+
+Repère Blender : Z en haut, le robot regarde vers -Y (devient +Z en glTF, donc vers la caméra A-Frame).
+Origine du nœud « robot » = au sol, sous le robot (il flotte ~4 cm au-dessus). Hauteur totale ≈ 0,58 m.
+
+Nœuds pour l'animation (noms exacts dans le GLB) :
+  robot            racine
+  corps            buste (enfant : cou, ceinture, embleme…)
+  tete             PIVOT de la tête (au cou) → tourner / incliner la tête
+    ecran          écran-visage (fond sombre)
+    yeux_g, yeux_d yeux lumineux (cligner = scale Y)
+    bouche_ecran   bouche lumineuse, origine au centre (parler = scale Z / Y)
+  bras_g, bras_d   PIVOTS des épaules → saluer, montrer
+  levitation       anneau + propulseur sous le robot (flotter = position Y)
+
+Couleurs : gris clair + bleu doux ; un seul accent : orange (antenne + emblème « 3 phases »).
+"""
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bmesh  # noqa: E402
+from mathutils import Vector, Matrix  # noqa: E402
+import atelier_commun as C  # noqa: E402
+
+ECHELLE_Y = 0.88          # buste un peu aplati d'avant en arrière
+SEG = 56                  # segments des formes de révolution
+
+
+# ---------------------------------------------------------------- formes propres au robot
+def bm_rect_arrondi(larg, haut, rayon, ep, seg_coin=6):
+    """Plaque à coins arrondis, dans le plan XZ, épaisseur ep selon Y (centrée)."""
+    rayon = min(rayon, larg / 2, haut / 2)
+    contour = []
+    coins = [(larg / 2 - rayon, haut / 2 - rayon, 0), (-larg / 2 + rayon, haut / 2 - rayon, 90),
+             (-larg / 2 + rayon, -haut / 2 + rayon, 180), (larg / 2 - rayon, -haut / 2 + rayon, 270)]
+    for cx, cz, a0 in coins:
+        for k in range(seg_coin + 1):
+            a = math.radians(a0 + 90 * k / seg_coin)
+            contour.append((cx + rayon * math.cos(a), cz + rayon * math.sin(a)))
+    bm = bmesh.new()
+    av = [bm.verts.new((x, -ep / 2, z)) for x, z in contour]
+    ar = [bm.verts.new((x, ep / 2, z)) for x, z in contour]
+    n = len(contour)
+    bm.faces.new(list(reversed(av)))
+    bm.faces.new(ar)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((av[i], av[j], ar[j], ar[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def aplatir_y(bm, f=ECHELLE_Y):
+    bmesh.ops.scale(bm, vec=Vector((1, f, 1)), verts=bm.verts)
+    return bm
+
+
+def rayon_buste(z):
+    """Rayon du buste (avant aplatissement) à la hauteur z, par interpolation du profil."""
+    for (r0, z0), (r1, z1) in zip(PROFIL_HAUT, PROFIL_HAUT[1:]):
+        if z0 <= z <= z1:
+            return r0 + (r1 - r0) * (z - z0) / (z1 - z0)
+    return 0.0
+
+
+PROFIL_BAS = [(0.0, 0.092), (0.035, 0.095), (0.068, 0.104), (0.094, 0.119), (0.113, 0.139),
+              (0.125, 0.162), (0.131, 0.190)]
+PROFIL_HAUT = [(0.131, 0.190), (0.132, 0.205), (0.130, 0.230), (0.125, 0.255), (0.116, 0.279),
+               (0.103, 0.299), (0.085, 0.315), (0.060, 0.326), (0.030, 0.331), (0.0, 0.332)]
+
+
+def construire():
+    C.scene_vide()
+
+    # -- matériaux (peu nombreux, sans texture)
+    gris = C.materiau("robot_gris_clair", C.srgb("#E8EBF0"), rugosite=0.38)
+    bleu = C.materiau("robot_bleu_doux", C.srgb("#6E9FDC"), rugosite=0.42)
+    fonce = C.materiau("robot_gris_fonce", C.srgb("#5D6673"), rugosite=0.5, metal=0.3)
+    ecran_m = C.materiau("robot_ecran", C.srgb("#151C29"), rugosite=0.12)
+    lum = C.materiau("robot_lumiere", C.srgb("#BFF1FF"), rugosite=0.4,
+                     emission=C.srgb("#8FE6FF"), force_emission=2.5)
+    accent = C.materiau("robot_accent_orange", C.srgb("#F08A2C"), rugosite=0.35,
+                        emission=C.srgb("#F08A2C"), force_emission=0.15)
+
+    robot = C.vide("robot")
+
+    # -- buste : haut gris + bas bleu + ceinture sombre
+    corps = C.objet_bm("corps", aplatir_y(C.bm_tour(PROFIL_HAUT, SEG)), gris, robot)
+    C.objet_bm("corps_bas", aplatir_y(C.bm_tour(PROFIL_BAS, SEG)), bleu, corps)
+    bm = C.bm_tore(0.1315, 0.0065, SEG, 6)
+    bmesh.ops.translate(bm, vec=(0, 0, 0.190), verts=bm.verts)
+    C.objet_bm("ceinture", aplatir_y(bm), fonce, corps)
+    bm = C.bm_cylindre(0.034, 0.05, 28)
+    bmesh.ops.translate(bm, vec=(0, 0, 0.338), verts=bm.verts)
+    C.objet_bm("cou", bm, fonce, corps)
+
+    # -- emblème « 3 phases » sur la poitrine (3 arcs décalés de 120°)
+    z_e = 0.238
+    y_surf = -rayon_buste(z_e) * ECHELLE_Y
+    bm = C.bm_cylindre(0.034, 0.012, 32, axe='Y')
+    embleme = C.objet_bm("embleme", bm, bleu, corps, loc=(0, y_surf + 0.004, z_e))
+    C.biseau(embleme, 0.003, 1)
+    C.lissage(embleme)
+    for k, centre in enumerate((90, 210, 330)):
+        pts = []
+        for i in range(9):
+            a = math.radians(centre - 38 + 76 * i / 8)
+            pts.append((0.020 * math.cos(a), -0.0075, 0.020 * math.sin(a)))
+        bmk = C.bm_tube_chemin(pts, 0.0042, seg=8)
+        C.objet_bm(f"embleme_phase_{k + 1}", bmk, accent, embleme)
+
+    # -- tête (pivot au cou)
+    tete = C.vide("tete", robot, loc=(0, 0, 0.345))
+    HZ = 0.108                                    # centre de la coque au-dessus du pivot
+    coque = C.objet_bm("tete_coque", C.bm_boite(0.27, 0.205, 0.195), gris, tete, loc=(0, 0, HZ))
+    C.biseau(coque, 0.068, 8)
+    C.lissage(coque, 50)
+
+    y_face = -0.205 / 2
+    ecran = C.objet_bm("ecran", bm_rect_arrondi(0.214, 0.142, 0.045, 0.024, 7), ecran_m, tete,
+                       loc=(0, y_face + 0.004, HZ - 0.004))
+    C.biseau(ecran, 0.004, 2, limite_angle=60)
+    C.lissage(ecran, 50)
+    y_av = y_face + 0.004 - 0.012                 # face avant de l'écran
+    for nom, x in (("yeux_g", -0.048), ("yeux_d", 0.048)):
+        o = C.objet_bm(nom, bm_rect_arrondi(0.030, 0.044, 0.015, 0.004, 6), lum, tete,
+                       loc=(x, y_av - 0.0015, HZ + 0.012))
+        C.lissage(o, 60)
+    # bouche : petit sourire, origine au centre de la bouche
+    pts = []
+    for i in range(11):
+        t = -1 + 2 * i / 10
+        pts.append((0.026 * t, 0.0, 0.010 * (t * t - 1) + 0.005))
+    bm = C.bm_tube_chemin(pts, 0.0048, seg=8)
+    bmesh.ops.scale(bm, vec=(1, 0.5, 1), verts=bm.verts)
+    C.objet_bm("bouche_ecran", bm, lum, tete, loc=(0, y_av - 0.0015, HZ - 0.036))
+
+    # oreilles (disques latéraux) + antenne
+    for cote, s in (("g", -1), ("d", 1)):
+        o = C.objet_bm(f"oreille_{cote}", C.bm_cylindre(0.046, 0.026, 32, axe='X'), bleu, tete,
+                       loc=(s * 0.131, 0.004, HZ))
+        C.biseau(o, 0.004, 1)
+        C.lissage(o)
+        C.objet_bm(f"oreille_{cote}_centre", C.bm_cylindre(0.024, 0.012, 24, axe='X'), gris, o,
+                   loc=(s * 0.015, 0, 0))
+    ant = C.vide("antenne", tete, loc=(0.052, 0.01, HZ + 0.090))
+    C.objet_bm("antenne_tige", C.bm_tube_chemin([(0, 0, 0), (0.006, 0, 0.022), (0.014, 0, 0.044)],
+                                                0.0042, seg=8, bouts=False), fonce, ant)
+    C.objet_bm("antenne_boule", C.bm_sphere(0.0135, 20, 10), accent, ant, loc=(0.0145, 0, 0.0505))
+
+    # -- bras courts (pivot à l'épaule)
+    z_ep = 0.262
+    x_ep = rayon_buste(z_ep) - 0.004
+    for cote, s in (("g", -1), ("d", 1)):
+        b = C.vide(f"bras_{cote}", robot, loc=(s * x_ep, 0, z_ep))
+        C.objet_bm(f"epaule_{cote}", C.bm_sphere(0.031, 24, 12), bleu, b)
+        o = C.objet_bm(f"avant_bras_{cote}",
+                       C.bm_tube_chemin([(s * 0.008, 0, -0.012), (s * 0.022, -0.006, -0.050),
+                                         (s * 0.032, -0.020, -0.083)], 0.0215, seg=16), gris, b)
+        C.lissage(o, 80)
+        C.objet_bm(f"main_{cote}", C.bm_sphere(0.031, 20, 12, echelle=(0.85, 0.72, 1.0)), bleu, b,
+                   loc=(s * 0.037, -0.030, -0.104))
+
+    # -- lévitation (propulseur + anneau lumineux)
+    lev = C.vide("levitation", robot)
+    C.objet_bm("propulseur", C.bm_cylindre(0.046, 0.018, 32, rayon2=0.038), fonce, lev,
+               loc=(0, 0, 0.090))
+    C.objet_bm("propulseur_lumiere", C.bm_cylindre(0.030, 0.004, 24), lum, lev, loc=(0, 0, 0.0795))
+    C.objet_bm("anneau_levitation", C.bm_tore(0.072, 0.0055, 40, 6), lum, lev, loc=(0, 0, 0.040))
+
+    return robot
+
+
+def rendus(robot):
+    C.studio(cible=(0, 0, 0.29))
+    ciblez = (0, 0, 0.30)
+    vues = {
+        "face": C.camera("cam_face", (0, -1.55, 0.36), ciblez, 60),
+        "3-4": C.camera("cam_34", (-1.05, -1.12, 0.50), ciblez, 60),
+        "cote": C.camera("cam_cote", (1.55, 0, 0.36), ciblez, 60),
+        "gros_plan": C.camera("cam_gros", (-0.22, -0.62, 0.52), (0, 0, 0.44), 60),
+    }
+    sorties = []
+    for nom, cam in vues.items():
+        sorties.append(C.rendre(cam, C.DOSSIER_CAPTURES / f"{C.DATE}_robot_{nom}.png"))
+    return sorties
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    robot = construire()
+    total, detail = C.triangles()
+    print("TRIANGLES (scène) :", total)
+    for k, v in sorted(detail.items(), key=lambda kv: -kv[1]):
+        print(f"   {k:24s} {v}")
+    glb = C.exporter_glb(C.DOSSIER_GLB / "robot_assistant.glb", robot)
+    if "--rendu" in args:
+        rendus(robot)
+    total_glb, _ = C.compter_glb(glb)
+    print("TRIANGLES (GLB ré-importé) :", total_glb)
+    print("GLB :", glb, round(glb.stat().st_size / 1024), "Ko")
+
+
+main()
