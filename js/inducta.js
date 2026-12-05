@@ -22,17 +22,16 @@
     posInspect: new V3(0, 1.5, -0.78),
     vitRot: 1.6,              // rad/s
     autoRot: 0.35,            // rad/s quand on ne touche à rien
-    // vue éclatée sur 2 rangées : devant (bas) la partie tournante + paliers avant, derrière (haut) la partie fixe
+    // vue éclatée : une rangée dans l'ordre de montage, posée sur un arc face à l'élève
     eclate: {
-      k: 1.2,                 // agrandissement du moteur éclaté (par rapport au moteur monté)
-      zMilieu: -1.68,         // m : profondeur du milieu des deux rangées
-      ecartZ: 0.32,           // m : distance avant / arrière entre les deux rangées
-      ecartY: -0.04,          // m : espace vertical entre le haut de la rangée du bas et le bas de la rangée du haut
-                              //     (négatif : la perspective sépare déjà les rangées, la rangée du haut étant plus loin)
-      rangeeBas: ['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P11'],
+      rayon: 1.7,             // m : distance horizontale œil → milieu des pièces
+      angle: 40,              // ° de chaque côté (de la flasque avant 02 au capot 14)
+      ecarts: 0.45,           // vides entre les pièces réduits à 45 % (≈ +15 % de taille au centre)
+      tourne: 0.5,            // part de l'arc suivie par l'orientation des pièces (1 = vues de profil, 0 = comme en ligne droite)
+      hauteur: 0.15,          // m : la rangée flotte au-dessus de l'établi (place des numéros du bas)
       badge: 0.085,           // m : diamètre d'une pastille de numéro
-      pasBadges: 0.1,         // m : écart minimal entre deux pastilles
-      marge: 0.06             // m : hauteur des pastilles au-dessus de leur rangée
+      pas: 0.1,               // m : écart minimal entre deux pastilles (centre à centre)
+      marge: 0.035            // m : espace entre la pièce et sa pastille
     }
   };
 
@@ -101,6 +100,7 @@
   function visible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
   const ease = l => (l < 0.5 ? 4 * l * l * l : 1 - Math.pow(-2 * l + 2, 3) / 2);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const AXE_Y = new THREE.Vector3(0, 1, 0), QY = new THREE.Quaternion(), BOITE = new THREE.Box3();
 
   /* ------------------------------------------------------------------ */
   /* Reflets doux pour les métaux (environnement « atelier »)             */
@@ -198,7 +198,7 @@
         p.nodes.forEach(n => {
           const o = this.racine.getObjectByName(n); if (!o) return;
           const d = new V3().fromArray(p.explode[n]);
-          gr.noeuds.push({ o, base: o.position.clone(), d }); gr.max = Math.max(gr.max, d.length());
+          gr.noeuds.push({ o, base: o.position.clone(), q0: o.quaternion.clone(), d }); gr.max = Math.max(gr.max, d.length());
         });
         obj.traverse(m => {
           if (!m.isMesh) return;
@@ -245,7 +245,7 @@
         g.fillStyle = '#ffffff'; g.font = '40px Arial, sans-serif';
         wrap(g, texte, W - 80).slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, 140 + i * 50));
       }));
-      this.info.position.set(0, 2.34, -1.8);   // un peu plus haut : laisse la place aux numéros de la rangée du haut
+      this.info.position.set(0, 2.42, -1.8);   // plus haut qu'avant : espace net au-dessus des numéros
 
       // rangée principale (sous le moteur)
       this.rangee = new THREE.Group(); this.rangee.position.set(0, 0.95, -1.0); this.rangee.rotation.x = -0.42; sc.add(this.rangee);
@@ -315,119 +315,162 @@
       this.appliquerEclate(0); this.el.object3D.updateMatrixWorld(true);
       bb.setFromObject(this.racine); e3.position.y += 0.765 - bb.min.y;
       this.pose0 = { p: e3.position.clone(), s: e3.scale.x };
-      this.preparerRangees();
+      this.preparerArc();
       // numéros : on place tout à t = 1, on mesure, on revient à t = 0
       this.appliquerEclate(1); this.el.object3D.updateMatrixWorld(true);
       this.placerBadges();
       this.appliquerEclate(0);
     },
 
-    // Vue éclatée sur 2 rangées. Chaque nœud reçoit un décalage (dans le repère de son parent)
-    // qui s'ajoute à son vecteur d'éclatement ; le moteur entier grandit de ×k pendant l'ouverture.
-    preparerRangees() {
-      const E = R.eclate, s0 = this.pose0.s, P0 = this.pose0.p, s1 = s0 * E.k, BAS = new Set(E.rangeeBas);
+    // Vue éclatée sur UNE rangée dans l'ordre de montage, posée sur un arc de cercle centré sur l'élève.
+    // Chaque pièce garde sa place le long de l'axe ; elle est tournée pour faire face à l'élève.
+    preparerArc() {
+      const E = R.eclate, s0 = this.pose0.s, P0 = this.pose0.p, e3 = this.ent.object3D, g = E.ecarts;
       this.pose1 = null;
-      Object.values(this.groupes).forEach(gr => gr.noeuds.forEach(n => (n.off = null)));
+      Object.values(this.groupes).forEach(gr => gr.noeuds.forEach(n => { n.off = null; n.yaw = 0; }));
+      e3.position.copy(P0); e3.scale.setScalar(s0);
       this.appliquerEclate(1); this.el.object3D.updateMatrixWorld(true);
-      const bx = new THREE.Box3(), c = new V3();
-      let xBas = -1e9, xHaut = 1e9;
+      const bx = new THREE.Box3(), versM = v => v.clone().sub(P0).divideScalar(s0);
+      const boiteM = o => { bx.setFromObject(o); return bx.isEmpty() ? null : new THREE.Box3(versM(bx.min), versM(bx.max)); };
+      // boîtes dans le repère du moteur (vue éclatée en ligne droite)
+      const tout = new THREE.Box3(), iv = [];
       for (const gr of Object.values(this.groupes)) {
-        if (gr.id === 'PV') continue;
-        bx.setFromObject(gr.obj);
-        if (BAS.has(gr.id)) xBas = Math.max(xBas, bx.max.x); else xHaut = Math.min(xHaut, bx.min.x);
+        gr.mb = boiteM(gr.obj); if (gr.mb) tout.union(gr.mb);
+        if (gr.id === 'PV') gr.noeuds.forEach(n => (n.mb = boiteM(n.o)));
+        else if (gr.mb) iv.push([gr.mb.min.x, gr.mb.max.x]);
       }
-      const coupe = (xBas + xHaut) / 2;                    // fixations (PV) : rangée choisie selon leur position
-      const mb = { bas: new THREE.Box3(), haut: new THREE.Box3() };
-      const versM = v => v.clone().sub(P0).divideScalar(s0); // monde -> repère du moteur (sans rotation)
-      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
-        bx.setFromObject(n.o);
-        if (gr.id === 'PV') { if (bx.isEmpty()) { n.rangee = 'haut'; continue; } bx.getCenter(c); n.rangee = c.x < coupe ? 'bas' : 'haut'; }
-        else n.rangee = BAS.has(gr.id) ? 'bas' : 'haut';
-        if (!bx.isEmpty()) { mb[n.rangee].expandByPoint(versM(bx.min)); mb[n.rangee].expandByPoint(versM(bx.max)); }
-      }
-      const cb = mb.bas.getCenter(new V3()), ch = mb.haut.getCenter(new V3()), zMil = (cb.z + ch.z) / 2, dz = E.ecartZ / s1;
-      const offM = {
-        bas: new V3(-cb.x, 0, zMil + dz / 2 - cb.z),
-        haut: new V3(-ch.x, mb.bas.max.y - mb.haut.min.y + E.ecartY / s1, zMil - dz / 2 - ch.z)
+      iv.sort((a, b) => a[0] - b[0]);
+      const U = [];                                   // segments occupés par des pièces le long de l'axe
+      iv.forEach(([a, b]) => { const d = U[U.length - 1]; if (d && a <= d[1]) d[1] = Math.max(d[1], b); else U.push([a, b]); });
+      const xmin = U[0][0], xmax = U[U.length - 1][1];
+      const F = x => {                                // position le long de l'axe, vides entre pièces réduits (× g)
+        let s = 0, p = xmin;
+        for (const [a, b] of U) {
+          if (x <= a) return s + (x - p) * g;
+          s += (a - p) * g;
+          if (x <= b) return s + (x - a);
+          s += b - a; p = b;
+        }
+        return s + (x - p) * g;
       };
-      const w = new V3(), a = new V3(), b = new V3();
-      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
-        n.o.getWorldPosition(w);
-        a.copy(w); n.o.parent.worldToLocal(a);
-        b.copy(w).addScaledVector(offM[n.rangee], s0); n.o.parent.worldToLocal(b);
-        n.off = b.sub(a).clone();
+      const Lc = F(xmax), um = Lc / 2, zL = (tout.min.z + tout.max.z) / 2;
+      const Rr = E.rayon, s1 = (2 * E.angle * Math.PI / 180) * Rr / Lc;   // taille finale : ±angle pour toute la rangée
+      const P1 = new V3(-s1 * (xmin + xmax) / 2, 0.765 + E.hauteur - s1 * tout.min.y, -Rr - s1 * zL);
+      e3.position.copy(P1); e3.scale.setScalar(s1); this.el.object3D.updateMatrixWorld(true);
+      const Y = new V3(0, 1, 0), o = new V3(), v = new V3();
+      const placer = (n, m, yw) => {               // m : centre (repère moteur) du bloc qui tourne d'un seul tenant
+        const u = F(m.x) - um, th = s1 * u / Rr, r = Rr - s1 * (m.z - zL);
+        const cw = new V3().copy(m).multiplyScalar(s1).add(P1);
+        const T = new V3(r * Math.sin(th), cw.y, -r * Math.cos(th));
+        n.o.getWorldPosition(o);
+        v.copy(o).sub(cw).applyAxisAngle(Y, -th * E.tourne).add(T);
+        n.o.parent.worldToLocal(v);
+        n.off = v.clone().sub(n.o.position); n.yaw = -th * E.tourne;
+      };
+      for (const gr of Object.values(this.groupes)) {
+        if (!gr.mb) continue;
+        if (gr.id === 'PV') gr.noeuds.forEach(n => n.mb && placer(n, n.mb.getCenter(new V3())));
+        else { const m = gr.mb.getCenter(new V3()); gr.noeuds.forEach(n => placer(n, m)); }
       }
-      this.pose1 = { p: new V3(0, 0.765 - s1 * mb.bas.min.y, E.zMilieu - s1 * zMil), s: s1 };
-      this.coupeRangees = coupe;
+      e3.position.copy(P0); e3.scale.setScalar(s0);
+      this.pose1 = { p: P1, s: s1 };
+      this.infoArc = { rayon: Rr, k: s1 / s0, longueur: Lc * s1 };
     },
 
-    // Pastilles de numéros alignées au-dessus de chaque rangée, reliées à leur pièce par un trait fin.
+    // Pastilles de numéros : en alternance au-dessus / en dessous de leur pièce (dans l'ordre de montage),
+    // reliées par un trait court. On choisit, pour chaque pièce, le point d'accroche et le côté dont le trait
+    // ne passe devant aucune autre pièce.
     placerBadges() {
-      const E = R.eclate, sc = this.el.object3D;
-      const oeil = new V3(0, 1.6, 0), ray = new THREE.Raycaster(), bx = new THREE.Box3();
+      const E = R.eclate, sc = this.el.object3D, oeil = new V3(0, 1.6, 0), ray = new THREE.Raycaster();
       this.badges = new THREE.Group(); this.badges.visible = false; sc.add(this.badges);
-      const rang = { bas: { haut: -1e9, z: -1e9, items: [] }, haut: { haut: -1e9, z: -1e9, items: [] } };
-      for (const gr of Object.values(this.groupes)) for (const n of gr.noeuds) {
-        bx.setFromObject(n.o); if (bx.isEmpty()) continue;
-        const r = rang[n.rangee]; r.haut = Math.max(r.haut, bx.max.y); r.z = Math.max(r.z, bx.max.z);
-      }
-      // point d'accroche : le point le plus haut de la pièce qui est vu depuis l'œil
-      const ancre = gr => {
+      const az = p => Math.atan2(p.x, -p.z), rh = p => Math.hypot(p.x, p.z);
+      const surArc = (phi, r, y) => new V3(r * Math.sin(phi), y, -r * Math.cos(phi));
+      const autres = gid => this.pickables.filter(m => m.userData.gid && m.userData.gid !== gid);
+      // un point est « gênant » si, vu depuis l'œil, il est devant ou derrière une autre pièce
+      const gene = (p, gid, cibles) => {
+        const d = p.clone().sub(oeil); ray.set(oeil, d.normalize());
+        return ray.intersectObjects(cibles, false).length > 0;
+      };
+      const infos = [];
+      for (const gr of Object.values(this.groupes)) {
         const pts = [];
         gr.meshes.forEach(m => {
-          const pos = m.geometry.attributes.position, pas = Math.max(1, Math.floor(pos.count / 400));
+          const pos = m.geometry.attributes.position, pas = Math.max(1, Math.floor(pos.count / 500));
           for (let i = 0; i < pos.count; i += pas) pts.push(new V3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
         });
-        if (!pts.length) return bx.setFromObject(gr.obj).getCenter(new V3());
-        bx.setFromPoints(pts);
-        const nb = 9, cases = new Array(nb).fill(null), lx = bx.max.x - bx.min.x + 1e-6, cx = (bx.min.x + bx.max.x) / 2;
-        pts.forEach(p => { const k = clamp(Math.floor((p.x - bx.min.x) / lx * nb), 0, nb - 1); if (!cases[k] || p.y > cases[k].y) cases[k] = p; });
-        const cand = cases.filter(Boolean).sort((p, q) => Math.abs(p.x - cx) - Math.abs(q.x - cx));
-        for (const p of cand) {
-          const dir = p.clone().sub(oeil), d = dir.length();
-          ray.set(oeil, dir.normalize());
-          const h = ray.intersectObjects(this.pickables, false)[0];
-          if (!h || h.object.userData.gid === gr.id || h.distance > d - 0.01) return p;
-        }
-        return cand[0];
-      };
-      for (const gr of Object.values(this.groupes)) {
-        const r = gr.id === 'PV' ? 'haut' : gr.noeuds[0].rangee;
-        rang[r].items.push({ gr, a: ancre(gr) });
+        if (!pts.length) continue;
+        let ymin = 1e9, ymax = -1e9, rmin = 1e9, fmin = 1e9, fmax = -1e9;
+        pts.forEach(p => { ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y); rmin = Math.min(rmin, rh(p)); const f = az(p); fmin = Math.min(fmin, f); fmax = Math.max(fmax, f); });
+        infos.push({ gr, pts, ymin, ymax, rmin, fmin, fmax, phi: (fmin + fmax) / 2 });
       }
-      // écarter les pastilles d'une même rangée (au moins E.pasBadges entre deux centres)
-      const matTrait = new THREE.LineBasicMaterial({ color: 0xc9d4df, transparent: true, opacity: 0.75 });
-      for (const r of Object.values(rang)) {
-        const it = r.items.sort((p, q) => p.a.x - q.a.x);
-        it.forEach(o => (o.x = o.a.x));
-        for (let k = 0; k < 200; k++) {
-          let bouge = false;
-          for (let i = 0; i + 1 < it.length; i++) {
-            const manque = E.pasBadges - (it[i + 1].x - it[i].x);
-            if (manque > 1e-4) { it[i].x -= manque / 2; it[i + 1].x += manque / 2; bouge = true; }
-          }
-          if (!bouge) break;
-        }
-        const y = r.haut + E.marge, z = r.z + 0.02;
-        it.forEach(o => {
-          const p = this.pieces[o.gr.id];
-          const b = panneau(E.badge, E.badge, 160, (g, W, H, survol) => {
-            g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 6, 0, 2 * Math.PI);
-            g.fillStyle = survol ? '#f2b632' : 'rgba(16,38,66,0.95)'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
-            g.fillStyle = survol ? '#11161d' : '#fff'; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText(p.num === '+' ? '+' : p.num, W / 2, H / 2 + 4);
+      infos.sort((a, b) => a.phi - b.phi);                 // ordre de montage (de gauche à droite)
+      const rayB = E.badge / 2, places = [];
+      infos.forEach((it, i) => {
+        const cibles = autres(it.gr.id), nb = 9, lf = it.fmax - it.fmin + 1e-6;
+        const prefere = i % 2 === 0 ? 'haut' : 'bas';
+        let meilleur = null;
+        for (const cote of ['haut', 'bas']) {
+          const cases = new Array(nb).fill(null);
+          it.pts.forEach(p => {
+            const k = clamp(Math.floor((az(p) - it.fmin) / lf * nb), 0, nb - 1);
+            if (!cases[k] || (cote === 'haut' ? p.y > cases[k].y : p.y < cases[k].y)) cases[k] = p;
           });
-          b.userData.redraw(false);
-          b.position.set(o.x, y, z); b.userData.badge = o.gr.id; b.renderOrder = 5;
-          this.badges.add(b); o.gr.badge = b; this.pickables.push(b);
-          // trait fin du bas de la pastille jusqu'à la pièce + petit point d'accroche
-          const geo = new THREE.BufferGeometry().setFromPoints([new V3(o.x, y - E.badge / 2, z), o.a]);
-          const trait = new THREE.Line(geo, matTrait.clone()); trait.renderOrder = 4;
-          this.badges.add(trait); o.gr.trait = trait;
-          const point = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), new THREE.MeshBasicMaterial({ color: 0xc9d4df }));
-          point.position.copy(o.a); point.userData.face = true; this.badges.add(point);
-        });
+          for (const a of cases) {
+            if (!a) continue;
+            // le point d'accroche doit être visible depuis l'œil
+            const d = a.clone().sub(oeil), dist = d.length(); ray.set(oeil, d.normalize());
+            const h = ray.intersectObjects(this.pickables.filter(m => m.userData.gid), false)[0];
+            if (h && h.object.userData.gid !== it.gr.id && h.distance < dist - 0.005) continue;
+            const yb = cote === 'haut' ? it.ymax + E.marge + rayB : it.ymin - E.marge - rayB;
+            const rb = it.rmin - 0.03, phi = az(a);
+            const bout = surArc(phi, rb, cote === 'haut' ? yb - rayB : yb + rayB);
+            let mal = 0;
+            for (let s = 1; s <= 8; s++) if (gene(bout.clone().lerp(a, s / 9), it.gr.id, cibles)) mal++;
+            for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (gene(surArc(phi + dx * rayB / rb, rb, yb + dy * rayB), it.gr.id, cibles)) mal++;
+            // pénalités : trait qui gêne, mauvais côté, trait long, pastille trop près d'une pastille déjà posée
+            let score = mal * 100 + (cote === prefere ? 0 : 30) + Math.abs(phi - it.phi) * 10 + bout.distanceTo(a) * 150;
+            const ici = surArc(phi, rb, yb);
+            for (const Q of places) { const dq = ici.distanceTo(surArc(Q.phi, Q.rb, Q.yb)); if (dq < E.pas) score += (E.pas - dq) * 2000; }
+            if (!meilleur || score < meilleur.score) meilleur = { score, mal, cote, a, phi, rb, yb };
+          }
+        }
+        if (meilleur) places.push(Object.assign({ it }, meilleur));
+      });
+      // écart minimal entre pastilles (E.pas, mesuré en 3D) : on les écarte le long de l'arc
+      for (let k = 0; k < 300; k++) {
+        let bouge = false;
+        for (let i = 0; i < places.length; i++) for (let j = i + 1; j < places.length; j++) {
+          const A = places[i], B = places[j];
+          const d = surArc(A.phi, A.rb, A.yb).distanceTo(surArc(B.phi, B.rb, B.yb));
+          if (d >= E.pas - 1e-4) continue;
+          const dy = A.yb - B.yb, dh2 = E.pas * E.pas - dy * dy;
+          if (dh2 <= 0) continue;
+          const r = (A.rb + B.rb) / 2, manque = (Math.sqrt(dh2) - Math.abs(A.phi - B.phi) * r) / r / 2 + 1e-4;
+          const sgn = A.phi <= B.phi ? 1 : -1;
+          A.phi -= sgn * manque; B.phi += sgn * manque; bouge = true;
+        }
+        if (!bouge) break;
       }
+      const matTrait = new THREE.LineBasicMaterial({ color: 0xc9d4df, transparent: true, opacity: 0.8 });
+      places.forEach(P => {
+        const gr = P.it.gr, p = this.pieces[gr.id], pos = surArc(P.phi, P.rb, P.yb);
+        const b = panneau(E.badge, E.badge, 160, (g, W, H, survol) => {
+          g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 6, 0, 2 * Math.PI);
+          g.fillStyle = survol ? '#f2b632' : 'rgba(16,38,66,0.95)'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
+          g.fillStyle = survol ? '#11161d' : '#fff'; g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(p.num === '+' ? '+' : p.num, W / 2, H / 2 + 4);
+        });
+        b.userData.redraw(false);
+        b.position.copy(pos); b.userData.badge = gr.id; b.renderOrder = 5;
+        this.badges.add(b); gr.badge = b; gr.coteBadge = P.cote; this.pickables.push(b);
+        const bout = surArc(P.phi, P.rb, P.cote === 'haut' ? P.yb - rayB : P.yb + rayB);
+        const trait = new THREE.Line(new THREE.BufferGeometry().setFromPoints([bout, P.a]), matTrait.clone()); trait.renderOrder = 4;
+        this.badges.add(trait); gr.trait = trait;
+        const point = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), new THREE.MeshBasicMaterial({ color: 0xc9d4df }));
+        point.position.copy(P.a); point.userData.face = true; this.badges.add(point);
+        P.bout = bout;
+      });
+      this.placesBadges = places;   // gardé pour les vérifications (croisements, écarts)
     },
 
     construireEntrefer() {
@@ -627,8 +670,14 @@
       if (on) {
         const p = this.pieces[gid], box = new THREE.Box3().setFromObject(gr.obj), c = box.getCenter(new V3());
         this.etiquette.userData.redraw(p.num + ' · ' + p.name);
-        // sur la pièce elle-même (devant elle) : ne cache plus les numéros alignés au-dessus des rangées
-        this.etiquette.position.set(c.x, c.y, box.max.z + 0.05);
+        // au-dessus de la pièce (et au-dessus de son numéro quand celui-ci est en haut), un peu vers l'élève
+        let y = box.max.y + 0.07;
+        if (gr.badge && gr.coteBadge === 'haut' && this.badges.visible) y = gr.badge.position.y + R.eclate.badge / 2 + 0.065;
+        const r = Math.hypot(c.x, c.z), k = Math.max(0.2, r - 0.25) / r, d = r * k;
+        // le nom ne doit pas toucher le bandeau : sinon on le met sous la pièce
+        const I = this.info.position, limite = Math.atan2(I.y - 0.135 - 1.6, -I.z) - 0.03;
+        if (Math.atan2(y + 0.0425 - 1.6, d) > limite) y = box.min.y - 0.07;
+        this.etiquette.position.set(c.x * k, y, c.z * k);
         this.etiquette.visible = true;
       }
     },
@@ -783,7 +832,9 @@
         const l = ease(clamp((t * U - gr.pas) / 4, 0, 1));
         for (const n of gr.noeuds) {
           n.o.position.set(n.base.x + n.d.x * l, n.base.y + n.d.y * l, n.base.z + n.d.z * l);
-          if (n.off) n.o.position.addScaledVector(n.off, Math.max(e, l));   // passage sur 2 rangées
+          const w = Math.max(e, l);                                    // passage sur l'arc
+          if (n.off) n.o.position.addScaledVector(n.off, w);
+          if (n.yaw) n.o.quaternion.copy(n.q0).premultiply(QY.setFromAxisAngle(AXE_Y, n.yaw * w));
         }
       }
       this.racine.position.set(this.racineBase.x + this.decalage.x * e, this.racineBase.y + this.decalage.y * e, this.racineBase.z + this.decalage.z * e);
@@ -791,6 +842,10 @@
         const o = this.ent.object3D;
         o.position.lerpVectors(this.pose0.p, this.pose1.p, e);
         o.scale.setScalar(this.pose0.s + (this.pose1.s - this.pose0.s) * e);
+        // aucune pièce ne doit entrer dans l'établi pendant l'ouverture (ex. boulons de pied PV)
+        o.updateMatrixWorld(true);
+        const bas = BOITE.setFromObject(this.racine).min.y;
+        if (bas < 0.765) o.position.y += 0.765 - bas;
       }
     },
 
