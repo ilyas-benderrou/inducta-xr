@@ -178,8 +178,9 @@ def construire():
     bleu = C.materiau("robot_bleu_doux", C.srgb("#6E9FDC"), rugosite=0.42)
     fonce = C.materiau("robot_gris_fonce", C.srgb("#5D6673"), rugosite=0.5, metal=0.3)
     ecran_m = C.materiau("robot_ecran", C.srgb("#151C29"), rugosite=0.12)
-    lum = C.materiau("robot_lumiere", C.srgb("#BFF1FF"), rugosite=0.4,
-                     emission=C.srgb("#8FE6FF"), force_emission=2.5)
+    # bleu clair lumineux, pas trop fort : sinon il devient blanc et la lueur des yeux disparaît
+    lum = C.materiau("robot_lumiere", C.srgb("#8FDDF7"), rugosite=0.4,
+                     emission=C.srgb("#5FCDF2"), force_emission=1.25)
     accent = C.materiau("robot_accent_orange", C.srgb("#F08A2C"), rugosite=0.35,
                         emission=C.srgb("#F08A2C"), force_emission=0.15)
 
@@ -249,8 +250,12 @@ def construire():
         o = C.objet_bm(nom, bm_rect_arrondi(0.030, 0.044, 0.015, 0.004, 6), lum, tete,
                        loc=(x, y_av - 0.0015, HZ + 0.012))
         C.lissage(o, 60)
-        C.objet_bm(f"{nom}_reflet", C.bm_cylindre(0.0052, 0.002, 16, axe='Y'), reflet, o,
-                   loc=(0.006, -0.0025, 0.010))
+        # deux reflets blancs, posés DEVANT l'œil (0,6 mm d'écart, aucun chevauchement),
+        # du même côté sur les deux yeux (lumière venant d'en haut à droite)
+        C.objet_bm(f"{nom}_reflet", C.bm_cylindre(0.0058, 0.0012, 16, axe='Y'), reflet, o,
+                   loc=(0.0062, -0.0032, 0.0105))
+        C.objet_bm(f"{nom}_reflet_petit", C.bm_cylindre(0.0026, 0.0012, 12, axe='Y'), reflet, o,
+                   loc=(-0.0055, -0.0032, -0.0115))
     # bouche : petit sourire, origine au centre de la bouche
     pts = []
     for i in range(11):
@@ -415,6 +420,7 @@ def rendus(robot):
         "3-4": C.camera("cam_34", (-1.05, -1.12, 0.50), ciblez, 60),
         "cote": C.camera("cam_cote", (1.55, 0, 0.36), ciblez, 60),
         "dos": C.camera("cam_dos", (0.95, 1.20, 0.50), ciblez, 60),
+        "yeux": C.camera("cam_yeux", (-0.15, -0.50, 0.50), (0, 0, 0.455), 60),
         "gros_plan": C.camera("cam_gros", (-0.22, -0.62, 0.52), (0, 0, 0.44), 60),
     }
     sorties = []
@@ -431,11 +437,15 @@ def main():
     print("TRIANGLES (scène) :", total)
     for k, v in sorted(detail.items(), key=lambda kv: -kv[1]):
         print(f"   {k:24s} {v}")
-    glb = C.exporter_glb(C.DOSSIER_GLB / "robot_assistant.glb", robot, animations=True)
-    print("CLIPS :", CLIPS)
     if "--rendu" in args:
         rendus(robot)
+    glb = C.exporter_glb(C.DOSSIER_GLB / "robot_assistant.glb", robot, animations=True)
+    print("CLIPS :", CLIPS)
     if "--video" in args:
+        # l'export glTF (mode NLA) laisse la scène dans un état modifié (un œil mal rendu) :
+        # on reconstruit tout avant la vidéo.
+        construire()
+        animations()
         video_demo()
     total_glb, _ = C.compter_glb(glb)
     print("TRIANGLES (GLB ré-importé) :", total_glb)
