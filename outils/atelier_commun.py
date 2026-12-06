@@ -72,6 +72,18 @@ def lissage(ob, angle_deg=40):
         pass
 
 
+def fcourbes(action):
+    """F-courbes d'une action (Blender ≥ 4.4 : actions « à slots » ; avant : action.fcurves)."""
+    if hasattr(action, "layers") and len(action.layers):
+        out = []
+        for couche in action.layers:
+            for bande in couche.strips:
+                for sac in bande.channelbags:
+                    out.extend(sac.fcurves)
+        return out
+    return list(action.fcurves)
+
+
 def appliquer_modifs(ob):
     """Remplace le maillage par le résultat des modificateurs (bevel, subsurf…)."""
     dg = bpy.context.evaluated_depsgraph_get()
@@ -300,7 +312,7 @@ def triangles(objs=None):
     return total, detail
 
 
-def exporter_glb(chemin, racine, jpeg=True):
+def exporter_glb(chemin, racine, jpeg=True, animations=False):
     chemin = Path(chemin)
     chemin.parent.mkdir(parents=True, exist_ok=True)
     for o in bpy.context.scene.objects:
@@ -315,7 +327,9 @@ def exporter_glb(chemin, racine, jpeg=True):
         export_texcoords=True, export_normals=True, export_cameras=False,
         export_lights=False, export_extras=False,
         export_image_format='JPEG' if jpeg else 'AUTO', export_jpeg_quality=88,
-        export_image_quality=88)
+        export_image_quality=88,
+        export_animations=animations, export_animation_mode='NLA_TRACKS',
+        export_nla_strips_merged_animation_name='', export_optimize_animation_size=True)
     return chemin
 
 

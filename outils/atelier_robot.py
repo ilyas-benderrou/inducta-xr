@@ -16,10 +16,22 @@ Nœuds pour l'animation (noms exacts dans le GLB) :
   corps            buste (enfant : cou, ceinture, embleme…)
   tete             PIVOT de la tête (au cou) → tourner / incliner la tête
     ecran          écran-visage (fond sombre)
-    yeux_g, yeux_d yeux lumineux (cligner = scale Y)
+    yeux_g, yeux_d yeux lumineux (cligner = scale Z Blender / Y glTF)
     bouche_ecran   bouche lumineuse, origine au centre (parler = scale Z / Y)
   bras_g, bras_d   PIVOTS des épaules → saluer, montrer
   levitation       anneau + propulseur sous le robot (flotter = position Y)
+« g » / « d » = gauche / droite DU ROBOT (vu de face, son bras droit est à gauche de l'image).
+
+Animations dans le GLB (une piste NLA = un clip glTF, 30 i/s) :
+  flotter  3 s  en boucle  le robot monte/descend de 1,2 cm, la tête se balance, l'anneau respire
+  cligner  4 s  en boucle  clignement des yeux à 3,4 s
+  parler   1,2 s en boucle la bouche s'ouvre et se ferme
+  saluer   2,5 s une fois  le bras droit se lève et fait coucou
+  montrer  3 s  une fois   le bras gauche montre devant lui puis redescend
+Chaque nœud n'est animé que par UN clip (flotter : robot, tete, anneau ; cligner : yeux ;
+parler : bouche_ecran ; saluer : bras_d ; montrer : bras_g) → on peut les jouer tous en même temps
+sans qu'ils se mélangent.
+Vidéo de démonstration : option --video.
 
 Couleurs : gris clair + bleu doux ; un seul accent : orange (antenne, emblème « 3 phases », gilet).
 Textures (plastique, gilet de sécurité, « INDUCTA » dans le dos, usure) : lancer d'abord
@@ -233,7 +245,7 @@ def construire():
     cadre = C.objet_bm("ecran_cadre", bm_cadre_arrondi(0.219, 0.147, 0.047, 0.0042, 8, 8), bleu,
                        tete, loc=(0, y_face - 0.003, HZ - 0.004))
     C.lissage(cadre, 80)
-    for nom, x in (("yeux_g", -0.048), ("yeux_d", 0.048)):
+    for nom, x in (("yeux_g", 0.048), ("yeux_d", -0.048)):
         o = C.objet_bm(nom, bm_rect_arrondi(0.030, 0.044, 0.015, 0.004, 6), lum, tete,
                        loc=(x, y_av - 0.0015, HZ + 0.012))
         C.lissage(o, 60)
@@ -249,7 +261,7 @@ def construire():
     C.objet_bm("bouche_ecran", bm, lum, tete, loc=(0, y_av - 0.0015, HZ - 0.036))
 
     # oreilles (disques latéraux) + antenne
-    for cote, s in (("g", -1), ("d", 1)):
+    for cote, s in (("g", 1), ("d", -1)):
         o = C.objet_bm(f"oreille_{cote}", C.bm_cylindre(P.OREILLE_R, 0.026, 32, axe='X'), bleu, tete,
                        loc=(s * 0.131, 0.004, HZ))
         C.objet_bm(f"oreille_{cote}_centre", C.bm_cylindre(0.024, 0.012, 24, axe='X'), gris, o,
@@ -263,7 +275,7 @@ def construire():
     # -- bras courts (pivot à l'épaule)
     z_ep = 0.262
     x_ep = rayon_buste(z_ep) - 0.004
-    for cote, s in (("g", -1), ("d", 1)):
+    for cote, s in (("g", 1), ("d", -1)):
         b = C.vide(f"bras_{cote}", robot, loc=(s * x_ep, 0, z_ep))
         C.objet_bm(f"epaule_{cote}", C.bm_sphere(0.031, 24, 12), bleu, b)
         o = C.objet_bm(f"avant_bras_{cote}",
@@ -285,6 +297,116 @@ def construire():
     return robot
 
 
+# ---------------------------------------------------------------- animations
+FPS = 30
+CLIPS = {}      # nom -> nombre d'images
+
+
+def cle(ob, chemin, index, cles):
+    """cles = [(image, valeur), …] sur ob.<chemin>[index]."""
+    prop = getattr(ob, chemin)
+    repos = prop[index]
+    for f, val in cles:
+        prop[index] = val
+        ob.keyframe_insert(data_path=chemin, index=index, frame=f)
+    prop[index] = repos
+
+
+def clip(nom, duree, pistes):
+    """pistes = {objet: [(chemin, index, cles), …]} → une piste NLA « nom » par objet."""
+    CLIPS[nom] = duree
+    for ob, liste in pistes.items():
+        if ob.animation_data is None:
+            ob.animation_data_create()
+        ob.animation_data.action = None
+        for chemin, index, cles in liste:
+            cle(ob, chemin, index, cles)
+        act = ob.animation_data.action
+        act.name = f"{nom}__{ob.name}"
+        for fc in C.fcourbes(act):
+            for k in fc.keyframe_points:
+                k.interpolation = 'BEZIER'
+                k.easing = 'AUTO'
+        piste = ob.animation_data.nla_tracks.new()
+        piste.name = nom
+        bande = piste.strips.new(nom, 0, act)
+        bande.extrapolation = 'NOTHING'
+        ob.animation_data.action = None
+
+
+def animations():
+    import bpy
+    o = bpy.data.objects
+    bpy.context.scene.render.fps = FPS
+    # flotter (boucle 3 s)
+    clip("flotter", 90, {
+        o["robot"]: [("location", 2, [(0, 0.0), (45, 0.012), (90, 0.0)])],
+        o["tete"]: [("rotation_euler", 1, [(0, 0.0), (22, 0.045), (68, -0.045), (90, 0.0)]),
+                    ("rotation_euler", 0, [(0, 0.0), (45, -0.03), (90, 0.0)])],
+        o["anneau_levitation"]: [("scale", i, [(0, 1.0), (45, 0.82), (90, 1.0)]) for i in (0, 1)],
+    })
+    # cligner (boucle 4 s)
+    yeux = [("scale", 2, [(0, 1.0), (100, 1.0), (103, 0.08), (106, 1.0), (120, 1.0)])]
+    clip("cligner", 120, {o["yeux_g"]: yeux, o["yeux_d"]: yeux})
+    # parler (boucle 1,2 s)
+    clip("parler", 36, {o["bouche_ecran"]: [
+        ("scale", 2, [(0, 1.0), (5, 1.8), (10, 0.55), (16, 1.6), (22, 0.45), (29, 1.7), (36, 1.0)]),
+        ("scale", 0, [(0, 1.0), (5, 0.88), (10, 1.06), (16, 0.9), (22, 1.08), (29, 0.88), (36, 1.0)]),
+    ]})
+    # saluer (une fois, 2,5 s) : bras droit (côté −X) levé, 3 « coucou »
+    clip("saluer", 75, {o["bras_d"]: [
+        ("rotation_euler", 1, [(0, 0.0), (14, 2.55), (23, 2.2), (32, 2.75), (41, 2.2), (50, 2.75),
+                               (58, 2.5), (75, 0.0)]),
+        ("rotation_euler", 0, [(0, 0.0), (14, -0.25), (58, -0.25), (75, 0.0)]),
+    ]})
+    # montrer (une fois, 3 s) : bras gauche (côté +X) tendu devant, un peu vers l'extérieur
+    clip("montrer", 90, {o["bras_g"]: [
+        ("rotation_euler", 0, [(0, 0.0), (14, -1.45), (22, -1.32), (68, -1.38), (90, 0.0)]),
+        ("rotation_euler", 1, [(0, 0.0), (14, -0.35), (68, -0.35), (90, 0.0)]),
+    ]})
+
+
+def video_demo():
+    """Démo ~10 s : flotter + cligner en continu, parler, saluer, montrer → MP4 (rendu par Blender)."""
+    import bpy
+    sc = bpy.context.scene
+    planning = {"flotter": (0, 4), "cligner": (0, 3), "parler": (20, 3), "saluer": (135, 1),
+                "montrer": (215, 1)}
+    for ob in sc.objects:
+        ad = ob.animation_data
+        if not ad:
+            continue
+        for piste in ad.nla_tracks:
+            debut, rep = planning[piste.name]
+            for b in piste.strips:
+                b.repeat = rep
+                b.frame_start_ui = debut
+                b.extrapolation = 'NOTHING'
+    sc.frame_start, sc.frame_end = 0, 305
+    if not any(o.type == 'LIGHT' for o in sc.objects):
+        C.studio(cible=(0, 0, 0.29))
+    cam = C.camera("cam_video", (-0.42, -1.45, 0.50), (0, 0, 0.32), 60)
+    sc.camera = cam
+    r = sc.render
+    r.resolution_x = r.resolution_y = 720
+    try:
+        sc.eevee.taa_render_samples = 16
+    except AttributeError:
+        pass
+    try:
+        r.image_settings.media_type = 'VIDEO'
+    except (AttributeError, TypeError):
+        pass
+    r.image_settings.file_format = 'FFMPEG'
+    r.ffmpeg.format = 'MPEG4'
+    r.ffmpeg.codec = 'H264'
+    r.ffmpeg.constant_rate_factor = 'HIGH'
+    sortie = C.DOSSIER_CAPTURES / f"{C.DATE}_robot_animations.mp4"
+    r.filepath = str(sortie)
+    bpy.ops.render.render(animation=True)
+    print("VIDEO :", sortie)
+
+
 def rendus(robot):
     C.studio(cible=(0, 0, 0.29))
     ciblez = (0, 0, 0.30)
@@ -304,13 +426,17 @@ def rendus(robot):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     robot = construire()
+    animations()
     total, detail = C.triangles()
     print("TRIANGLES (scène) :", total)
     for k, v in sorted(detail.items(), key=lambda kv: -kv[1]):
         print(f"   {k:24s} {v}")
-    glb = C.exporter_glb(C.DOSSIER_GLB / "robot_assistant.glb", robot)
+    glb = C.exporter_glb(C.DOSSIER_GLB / "robot_assistant.glb", robot, animations=True)
+    print("CLIPS :", CLIPS)
     if "--rendu" in args:
         rendus(robot)
+    if "--video" in args:
+        video_demo()
     total_glb, _ = C.compter_glb(glb)
     print("TRIANGLES (GLB ré-importé) :", total_glb)
     print("GLB :", glb, round(glb.stat().st_size / 1024), "Ko")
