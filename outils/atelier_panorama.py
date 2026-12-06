@@ -17,7 +17,8 @@ reprojeté, depuis la position de la caméra du panorama (0 ; 1,0 m ; 0), sur la
     équirectangulaire. Une forme voûtée courberait les néons vus depuis 1,6 m ; un plan les garde droits.
 C'est toujours une seule texture (l'image entière, couture fondue), plaquée sans retouche.
 
-Orientation : mur d'outils (établis, panneaux) devant (−Z glTF / A-Frame), porte double derrière.
+Orientation : porte double devant (−Z glTF / A-Frame), mur d'outils (établis, panneaux) derrière : la couture
+de l'image (longitude ±180°, entre deux établis) est ainsi dans le dos de l'utilisateur.
 Trois objets (même matériau « unlit ») : panorama_sol, panorama_mur, panorama_plafond.
 """
 import json
@@ -39,7 +40,7 @@ HS = M["hauteur_source"]
 DEG_PX = 180.0 / HS
 LAT_MAX = HORIZON * DEG_PX                  # 94° : rangée du haut de l'image
 LAT_MIN = -(HS - HORIZON - 0.5) * DEG_PX    # −86° : sous les pieds, l'image s'arrête (on garde la rangée du bas)
-LON_DEVANT = 180.0                          # longitude du mur d'outils (la porte double est à 0°)
+LON_DEVANT = 0.0                            # longitude de la porte double : devant (la couture, à ±180°, est derrière)
 H_PLAFOND = M["hauteur_plafond"]
 RECT = M["rectangle"]
 OEIL = 1.6
@@ -171,9 +172,9 @@ def importer(nom, loc, rz):
 
 MEUBLES = {
     "etabli": ((0, 1.25, 0), 0),
-    "robot_assistant": ((1.0, 1.15, 0.95), -25),
-    "tableau": ((-2.3, 1.3, 1.45), 55),
-    "ecran": ((2.3, 1.3, 1.55), -55),
+    "robot_assistant": ((0.62, 1.90, 0.95), -18),     # cap +18° : mur vide entre porte et panneau liège
+    "tableau": ((-2.27, 1.06, 1.45), 65),           # cap −65° : devant l'étagère (extincteur à −30° dégagé)
+    "ecran": ((1.54, 1.97, 1.55), -38),             # cap +38° : devant le liège et la plante (armoire électrique à +60° dégagée)
     "cle": ((-0.52, 1.05, 0.90), 20),
     "tournevis": ((-0.38, 1.0, 0.90), -12),
     "multimetre": ((0.48, 1.1, 0.90), -15),
@@ -202,7 +203,7 @@ def rendus(avec_meubles):
             break
     if not avec_meubles:
         # netteté : panneau d'outils vu à ≈ 13 px/degré (comme l'écran du casque), texture 2048 puis 3072
-        cam = C.camera(f"cam_zoom{SUFFIXE}", oeil, (0.95, 2.44, 1.45), 30)
+        cam = C.camera(f"cam_zoom{SUFFIXE}", oeil, (-0.95, -2.44, 1.45), 30)
         cam.data.sensor_fit = 'HORIZONTAL'
         cam.data.angle = math.radians(50)
         sc.render.resolution_x, sc.render.resolution_y = 650, 650
@@ -226,7 +227,7 @@ def rendus(avec_meubles):
                 o.hide_render = False
         # vue en coupe, de haut (plafond caché)
         bpy.data.objects["panorama_plafond"].hide_render = True
-        C.rendre(C.camera("cam_dessus", (-8, -12, 14), (0, -1.2, 0.5), 22), d / f"{C.DATE_OBJETS}_panorama{SUFFIXE}_ensemble_maquette.png")
+        C.rendre(C.camera("cam_dessus", (-8, -13, 14), (0, 1.2, 0.5), 22), d / f"{C.DATE_OBJETS}_panorama{SUFFIXE}_ensemble_maquette.png")
         C.rendre(C.camera("cam_etabli", (0.35, -0.35, 1.6), (0.1, 1.6, 0.9), 26),
                  d / f"{C.DATE_OBJETS}_panorama{SUFFIXE}_ensemble_etabli.png")
         bpy.data.objects["panorama_plafond"].hide_render = False

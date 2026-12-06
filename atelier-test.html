@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>INDUCTA – Test de l'atelier 3D</title>
+<!-- PAGE DE TEST (branche feature/atelier-3d) : l'atelier seul, sans l'application.
+     Panorama 360° v2 + établi (dessus à 0,90 m) avec le moteur monté, tableau, écran, robot, outils.
+     Mode casque = la stéréo côte à côte de l'application (système « stereo » de js/inducta.js, réutilisé tel quel).
+     ?fps=1 : compteur d'images par seconde (js/fps.js). -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#11161d">
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="css/inducta.css">
+<script src="lib/aframe-v1.6.0.min.js"></script>
+<script src="js/inducta.js"></script>
+<script src="js/fps.js"></script>
+<script src="js/atelier-test.js"></script>
+</head>
+<body>
+
+<div id="accueil">
+  <div class="carte">
+    <div class="logo">INDUCTA</div>
+    <h1>Atelier 3D — page de test</h1>
+    <p class="sous">Panorama 360° · établi + moteur · tableau · écran · robot · outils</p>
+    <div id="chargement">Chargement de l'atelier… <span id="pc">0 %</span></div>
+    <div class="boutons">
+      <button id="b-3d" disabled>🖥️ Mode 3D (écran)</button>
+      <button id="b-casque" disabled>🥽 Mode casque (téléphone)</button>
+    </div>
+    <details>
+      <summary>Comment tester ?</summary>
+      <ul>
+        <li><b>Mode 3D</b> : glisse pour regarder autour (ou bouge le téléphone).</li>
+        <li><b>Mode casque</b> : téléphone à l'horizontale dans le casque ; ✕ en haut pour sortir.</li>
+        <li><b>Recentrer</b> : bouton ⟳ ou touche R. <b>?fps=1</b> dans l'adresse : compteur d'images par seconde.</li>
+      </ul>
+    </details>
+    <p class="statut">Test de l'atelier seulement — ce n'est pas l'application INDUCTA.</p>
+  </div>
+</div>
+
+<div id="barre">
+  <button id="h-casque" title="Mode casque">🥽</button>
+  <button id="h-centre" title="Recentrer">⟳ Recentrer</button>
+</div>
+<button id="sortie" title="Quitter le mode casque">✕</button>
+<div id="paysage">Tourne le téléphone à l'horizontale ↻</div>
+
+<a-scene atelier-test env-light
+  gltf-model="dracoDecoderPath: lib/draco/"
+  renderer="antialias: true; colorManagement: true; toneMapping: no; maxCanvasWidth: 2400; maxCanvasHeight: 2400"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  loading-screen="enabled: false"
+  background="color: #8a8d91">
+  <a-assets timeout="60000">
+    <a-asset-item id="glb-panorama" src="modeles/atelier/atelier_panorama_v2.glb"></a-asset-item>
+    <a-asset-item id="glb-etabli" src="modeles/atelier/etabli.glb"></a-asset-item>
+    <a-asset-item id="glb-moteur" src="modeles/moteur_inducta.glb"></a-asset-item>
+    <a-asset-item id="glb-tableau" src="modeles/atelier/tableau.glb"></a-asset-item>
+    <a-asset-item id="glb-ecran" src="modeles/atelier/ecran.glb"></a-asset-item>
+    <a-asset-item id="glb-robot" src="modeles/atelier/robot_assistant.glb"></a-asset-item>
+    <a-asset-item id="glb-cle" src="modeles/atelier/cle.glb"></a-asset-item>
+    <a-asset-item id="glb-tournevis" src="modeles/atelier/tournevis.glb"></a-asset-item>
+    <a-asset-item id="glb-multimetre" src="modeles/atelier/multimetre.glb"></a-asset-item>
+  </a-assets>
+
+  <!-- Lumière calée (dans le navigateur) pour que le bois de l'établi ait la teinte des établis du panorama.
+       Pas de tone mapping ACES ici : il éclaircit et délave les objets éclairés (dessus d'établi crème) alors que
+       le panorama, sans éclairage, garde ses couleurs. Reflets d'environnement (env-light) à 50 % (atelier-test.js). -->
+  <a-entity light="type: hemisphere; color: #ffffff; groundColor: #6b6660; intensity: 0.25"></a-entity>
+  <a-entity light="type: directional; intensity: 0.3" position="0.8 4 1.5"></a-entity>
+  <a-entity light="type: directional; intensity: 0.1" position="-3 2 -1"></a-entity>
+
+  <!-- panorama 360° projeté sur sol, murs et plafond (porte devant, mur d'outils derrière) -->
+  <a-entity gltf-model="#glb-panorama" panorama-brut></a-entity>
+
+  <!-- établi : origine au sol, dessus à 0,90 m ; moteur posé au centre du plateau -->
+  <a-entity gltf-model="#glb-etabli" position="0 0 -1.25"></a-entity>
+  <a-entity id="moteur" gltf-model="#glb-moteur" poser-sur="x: 0.02; y: 0.90; z: -1.3"></a-entity>
+  <a-entity gltf-model="#glb-cle" position="-0.52 0.90 -1.05" rotation="0 20 0"></a-entity>
+  <a-entity gltf-model="#glb-tournevis" position="-0.38 0.90 -1.0" rotation="0 -12 0"></a-entity>
+  <a-entity gltf-model="#glb-multimetre" position="0.48 0.90 -1.1" rotation="0 -15 0"></a-entity>
+
+  <!-- tableau (cap −65°, devant l'étagère) et écran (cap +38°, devant le liège et la plante) :
+       la porte, l'extincteur et l'armoire électrique restent visibles -->
+  <a-entity gltf-model="#glb-tableau" position="-2.27 1.45 -1.06" rotation="0 65 0"></a-entity>
+  <a-entity gltf-model="#glb-ecran" position="1.54 1.55 -1.97" rotation="0 -38 0"></a-entity>
+  <a-entity gltf-model="#glb-robot" position="0.62 0.95 -1.90" rotation="0 -18 0" jouer-clips="noms: flotter, cligner"></a-entity>
+
+  <a-entity id="rig">
+    <a-entity id="cam" camera="fov: 75; near: 0.03" look-controls="magicWindowTrackingEnabled: true; pointerLockEnabled: false" position="0 1.6 0"></a-entity>
+  </a-entity>
+</a-scene>
+</body>
+</html>
