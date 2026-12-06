@@ -167,9 +167,97 @@ def panorama():
     print(chemin)
 
 
+def panorama_v2():
+    """Planche du panorama 360° v2 : 4 vues depuis l'œil, ensemble, ancien / nouveau, netteté, chiffres."""
+    import json
+    M = json.load(open(CAPTURES.parents[1] / "05_assets_3d" / "atelier" / "textures" / "panorama" / "mesures_v2.json",
+                       encoding="utf-8"))
+    R = M["rectangle"]
+    W, m = 2400, 30
+    out = Image.new("RGB", (W, 2560), (245, 243, 238))
+    d = ImageDraw.Draw(out)
+    blanc = (255, 255, 255)
+
+    def coller(nom, box, titre=None, taille=22, recadre=None):
+        im = Image.open(CAPTURES / nom).convert("RGB")
+        if recadre:
+            im = im.crop(recadre)
+        out.paste(im.resize((box[2], box[3])), (box[0], box[1]))
+        if titre:
+            d.rectangle((box[0], box[1], box[0] + len(titre) * taille * 0.52 + 20, box[1] + taille + 14), fill=(40, 36, 32))
+            d.text((box[0] + 10, box[1] + 6), titre, font=police(taille), fill=blanc)
+
+    d.text((m, 18), "ATELIER INDUCTA — PANORAMA 360° (VERSION 2)", font=police(44), fill=(60, 50, 40))
+    d.text((m, 76), f"Nouveau panorama (4096 × 2048, agrandi par IA : détail réel ≈ 2048) reprojeté depuis la caméra mesurée "
+           f"({str(M['hauteur_camera']).replace('.', ',')} m) sur le sol, 4 murs et un plafond plat ; vues depuis l'œil (1,6 m), champ 100°.",
+           font=police(23), fill=(110, 100, 90))
+    w4, h4 = 580, 362
+    for i, (nom, lab) in enumerate((("devant", "Devant : mur d'outils"), ("droite", "Droite"),
+                                    ("derriere", "Derrière : porte double"), ("gauche", "Gauche"))):
+        coller(f"2026-12-06_panorama_v2_oeil_{nom}.png", (m + i * (w4 + 10), 125, w4, h4), lab)
+    y2 = 125 + h4 + 24
+    wb, hb = 1165, 728
+    coller("2026-12-06_panorama_v2_ensemble_oeil_devant.png", (m, y2, wb, hb),
+           "Avec l'établi, le moteur, le robot, le tableau (blanc cassé) et l'écran", 23)
+    coller("2026-12-06_panorama_v2_ensemble_etabli.png", (m + wb + 10, y2, wb, hb), "L'établi de près (dessus corrigé)", 23)
+    # ancien / nouveau
+    y3 = y2 + hb + 30
+    d.text((m, y3), "ANCIEN PANORAMA → NOUVEAU", font=police(30), fill=(60, 50, 40))
+    y3 += 46
+    for i, (fichier, lab) in enumerate((("2026-12-06_panorama_oeil_devant.png", "Ancien : devant"),
+                                        ("2026-12-06_panorama_v2_oeil_devant.png", "Nouveau : devant"),
+                                        ("2026-12-06_panorama_oeil_derriere.png", "Ancien : derrière"),
+                                        ("2026-12-06_panorama_v2_oeil_derriere.png", "Nouveau : derrière"))):
+        coller(fichier, (m + i * (w4 + 10), y3, w4, h4), lab)
+    # netteté, sphère simple, forme
+    y5 = y3 + h4 + 30
+    d.text((m, y5), "NETTETÉ (≈ 13 px/degré, comme le casque)", font=police(30), fill=(60, 50, 40))
+    y5 += 46
+    z = 430
+    coller("2026-12-06_panorama_v2_zoom_2048.png", (m, y5, z, z), "Texture 2048")
+    coller("2026-12-06_panorama_v2_zoom_3072.png", (m + z + 10, y5, z, z), "Texture 3072")
+    xs = m + 2 * z + 30
+    ws = int(z * 1.6)
+    coller("2026-12-06_panorama_v2_ensemble_sphere_simple.png", (xs, y5, ws, z), "Simple sphère (a-sky) : sol ≈ 1,6× trop grand", 20)
+    xq = xs + ws + 10
+    coller("2026-12-06_panorama_v2_ensemble_maquette.png", (xq, y5, W - m - xq, z), "Forme : rectangle + plafond plat", 20,
+           recadre=(250, 80, 1350, 930))
+    # chiffres
+    y6 = y5 + z + 34
+    d.text((m, y6), "CHIFFRES", font=police(30), fill=(60, 50, 40))
+    lignes = [("Panorama v2 (sol + 4 murs + plafond)", "6 448 triangles", "GLB 515 Ko, texture 2048 incluse"),
+              ("Texture 2048 × 1024 (recommandée)", "359 Ko JPEG q88", "GPU 8 Mo (11 Mo avec mipmaps)"),
+              ("Texture 3072 × 1536", "664 Ko JPEG q88", "GPU 18 Mo (24 Mo avec mipmaps)"),
+              ("Caméra du panorama", f"{M['hauteur_camera']:.2f} m".replace(".", ","), "médiane de 7 mesures (0,92 à 1,21 m)"),
+              ("Pièce", f"{R['droite'] + R['gauche']:.1f} × {R['porte'] + R['outils']:.1f} m".replace(".", ","),
+               f"plafond plat à {M['hauteur_plafond']:.2f} m".replace(".", ",")),
+              ("Couture gauche / droite", "11,9 → 3,2 / 255", "fondue sur 48 px de chaque côté")]
+    for i, (a, b, c) in enumerate(lignes):
+        y = y6 + 48 + i * 36
+        d.text((m, y), a, font=police(22), fill=(40, 40, 40))
+        d.text((m + 440, y), b, font=police(22), fill=(40, 40, 40))
+        d.text((m + 650, y), c, font=police(20), fill=(110, 100, 90))
+    xn = 1250
+    d.text((xn, y6), "MOINS BIEN", font=police(30), fill=(60, 50, 40))
+    notes = ["Établis de l'image trop hauts pour la pièce (IA) : ≈ 0,75 m ici, notre établi 0,90 m.",
+             "Fenêtre du mur d'outils courbée : déjà courbée dans l'image.",
+             "Couture juste devant (entre 2 établis) : fondue, visible de très près.",
+             "Reflets et ombres du sol figés : ils ne bougent pas avec la tête.",
+             "Meubles de l'image plaqués sur les murs : un peu déformés de près.",
+             "Sous les pieds : 4° manquent (≈ 7 cm étirés).",
+             "Netteté : ≈ 5,7 px/degré réels, le casque en affiche ≈ 13."]
+    for i, t in enumerate(notes):
+        d.text((xn, y6 + 48 + i * 34), "• " + t, font=police(21), fill=(70, 65, 60))
+    chemin = CAPTURES / "2026-12-06_panorama_v2_planche.png"
+    out.save(chemin)
+    print(chemin)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--panorama":
         panorama()
+    elif sys.argv[1] == "--panorama-v2":
+        panorama_v2()
     elif sys.argv[1] == "--ensemble":
         ensemble()
     else:

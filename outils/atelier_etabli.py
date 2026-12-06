@@ -57,7 +57,7 @@ def uv_plateau(ob):
 def construire():
     C.scene_vide()
     bois = C.materiau_texture("etabli_plateau_hetre", TEX / "plateau_couleur.png",
-                              TEX / "plateau_normale.png", rugosite=0.55)
+                              TEX / "plateau_normale.png", rugosite=0.72)
     bleu = C.materiau("etabli_acier_bleu", C.srgb("#2F62B3"), rugosite=0.42, metal=0.35)
     bleu_clair = C.materiau("etabli_tiroirs", C.srgb("#3D74C6"), rugosite=0.4, metal=0.3)
     alu = C.materiau("etabli_alu", C.srgb("#C9CDD2"), rugosite=0.3, metal=0.9)

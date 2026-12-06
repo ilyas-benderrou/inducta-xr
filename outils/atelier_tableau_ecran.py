@@ -44,7 +44,7 @@ def boite(nom, sx, sy, sz, loc, mat, parent, b=0.003, seg=1):
 
 
 def tableau():
-    blanc = C.materiau("tableau_surface", C.srgb("#E9EAE6"), rugosite=0.25)
+    blanc = C.materiau("tableau_surface", C.srgb("#EDE8DD"), rugosite=0.35)   # blanc cassé (moins éblouissant)
     alu = C.materiau("tableau_alu", C.srgb("#B9BEC4"), rugosite=0.35, metal=0.85)
     gris = C.materiau("tableau_coins", C.srgb("#5E6470"), rugosite=0.6)
     dos = C.materiau("tableau_dos", C.srgb("#D9DCDF"), rugosite=0.7)

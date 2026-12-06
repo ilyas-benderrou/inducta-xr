@@ -40,6 +40,9 @@ def bruit_etire(h, w, cx, cy, rng):
 
 
 # ---------------------------------------------------------------- plateau d'établi
+TEINTE_PLATEAU = hexa("#A88A6C")     # bois moyen des établis du panorama (mesuré : #B9977A au jour, #9B8A77 à l'ombre)
+
+
 def plateau(L_mm=1500, P_mm=750):
     W, H = 2048, 1024
     rng = np.random.default_rng(11)
@@ -90,6 +93,8 @@ def plateau(L_mm=1500, P_mm=750):
     # bords plus foncés (vernis usé, saleté)
     bord = np.minimum(np.minimum(xx, W - 1 - xx), np.minimum(yy, H - 1 - yy)).astype(np.float32)
     coul = melange(coul, hexa("#7B5838"), 0.25 * np.exp(-bord / 18))
+    # teinte moyenne ramenée à celle des établis du panorama : le hêtre clair (#C7976A) paraissait blanc
+    coul *= TEINTE_PLATEAU / coul.reshape(-1, 3).mean(0)
     sauver("etabli", "plateau", coul, haut_, 1.4)
     # carte de normales à demi-résolution : moitié moins de mémoire dans le casque
     fn = SORTIE / "etabli" / "plateau_normale.png"
