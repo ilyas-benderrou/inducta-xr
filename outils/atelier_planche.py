@@ -106,8 +106,71 @@ def ensemble():
     print(chemin, "total pack :", total)
 
 
+def panorama():
+    """Planche du panorama 360° : 4 vues depuis l'œil, l'ensemble avec les meubles, comparaisons, chiffres."""
+    W, m = 2400, 30
+    out = Image.new("RGB", (W, 2050), (245, 243, 238))
+    d = ImageDraw.Draw(out)
+    d.text((m, 18), "ATELIER INDUCTA — PANORAMA 360°", font=police(44), fill=(60, 50, 40))
+    d.text((m, 76), "Panorama 1280 × 640 reprojeté sur le sol, les murs et le plafond (caméra du panorama à 0,95 m) ; "
+           "vues depuis l'œil (1,6 m), champ 100°.", font=police(24), fill=(110, 100, 90))
+    w4, h4 = 580, 362
+    for i, (nom, lab) in enumerate((("devant", "Devant : mur d'outils"), ("droite", "Droite"),
+                                    ("derriere", "Derrière : porte double"), ("gauche", "Gauche"))):
+        im = Image.open(CAPTURES / f"2026-12-06_panorama_oeil_{nom}.png").convert("RGB").resize((w4, h4))
+        x = m + i * (w4 + 10)
+        out.paste(im, (x, 125))
+        d.text((x + 10, 132), lab, font=police(22), fill=(255, 255, 255))
+    y2 = 125 + h4 + 30
+    wb, hb = 1180, 737
+    im = Image.open(CAPTURES / "2026-12-06_panorama_ensemble_oeil_devant.png").convert("RGB").resize((wb, hb))
+    out.paste(im, (m, y2))
+    d.text((m + 12, y2 + 8), "Avec l'établi, le moteur, le robot, le tableau et l'écran", font=police(24), fill=(255, 255, 255))
+    x3 = m + wb + 20
+    w3 = W - x3 - m
+    h3 = int(w3 * 1000 / 1600)
+    im = Image.open(CAPTURES / "2026-12-06_panorama_ensemble_sphere_simple.png").convert("RGB").resize((w3, h3))
+    out.paste(im, (x3, y2))
+    d.text((x3 + 10, y2 + 8), "Comparaison : simple sphère (a-sky) → sol 1,7× trop grand", font=police(22), fill=(255, 255, 255))
+    im = Image.open(CAPTURES / "2026-12-06_panorama_ensemble_maquette.png").convert("RGB")
+    im = im.crop((300, 100, 1300, 900)).resize((int(w3 * 0.45), int(w3 * 0.45 * 0.8)))
+    out.paste(im, (x3, y2 + h3 + 12))
+    d.text((x3 + 8, y2 + h3 + 18), "Forme (plafond caché)", font=police(20), fill=(40, 40, 40))
+    ag = Image.open(CAPTURES / "2026-12-06_panorama_agrandissement.png").convert("RGB").crop((0, 28, 972, 250))
+    ag = ag.resize((int(w3 * 0.53), int(w3 * 0.53 * 222 / 972)))
+    xa = x3 + int(w3 * 0.47)
+    out.paste(ag, (xa, y2 + h3 + 40))
+    d.text((xa, y2 + h3 + 14), "Agrandissement : original | Lanczos 2048", font=police(20), fill=(40, 40, 40))
+    # chiffres
+    y4 = y2 + hb + 40
+    d.text((m, y4), "CHIFFRES", font=police(30), fill=(60, 50, 40))
+    lignes = [("Panorama (sol + murs + plafond)", "6 240 triangles", "3 objets, 1 matériau unlit"),
+              ("Texture", "2048 × 1024 JPEG q88", "307 Ko (fichier), ≈ 8 Mo en mémoire GPU"),
+              ("GLB atelier_panorama.glb", "491 Ko", "texture incluse"),
+              ("Image d'origine", "1280 × 640", "3,6 px/degré (casque ≈ 13 px/degré)")]
+    for i, (a, b, c) in enumerate(lignes):
+        y = y4 + 50 + i * 38
+        d.text((m, y), a, font=police(24), fill=(40, 40, 40))
+        d.text((m + 420, y), b, font=police(24), fill=(40, 40, 40))
+        d.text((m + 720, y), c, font=police(22), fill=(110, 100, 90))
+    xn, y4 = m, y4 + 230
+    d.text((xn, y4), "MOINS BIEN", font=police(30), fill=(60, 50, 40))
+    notes = ["Flou : 3,6 px/degré, 3 à 4 fois moins net que l'écran du casque.",
+             "Reflets du sol : figés, ils ne bougent pas avec la tête.",
+             "Meubles de la photo : légèrement déformés vus de 1,6 m.",
+             "Sous les pieds : image étirée (bas du panorama).",
+             "Couture : visible de près seulement (écart 5,7/255)."]
+    for i, t in enumerate(notes):
+        d.text((xn, y4 + 50 + i * 36), "• " + t, font=police(22), fill=(70, 65, 60))
+    chemin = CAPTURES / "2026-12-06_panorama_planche.png"
+    out.save(chemin)
+    print(chemin)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--ensemble":
+    if sys.argv[1] == "--panorama":
+        panorama()
+    elif sys.argv[1] == "--ensemble":
         ensemble()
     else:
         planche(sys.argv[1], sys.argv[2], sys.argv[3])
