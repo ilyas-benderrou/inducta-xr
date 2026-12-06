@@ -17,7 +17,8 @@ from mathutils import Vector, Matrix
 RACINE = Path(__file__).resolve().parents[2]
 DOSSIER_GLB = RACINE / "05_assets_3d" / "atelier" / "glb"
 DOSSIER_CAPTURES = RACINE / "04_conception" / "captures_vr"
-DATE = "2026-12-05"
+DATE = "2026-12-05"          # robot
+DATE_OBJETS = "2026-12-06"   # établi, tableau, écran, outils, mur
 
 
 # ---------------------------------------------------------------- scène
@@ -82,6 +83,18 @@ def fcourbes(action):
                     out.extend(sac.fcurves)
         return out
     return list(action.fcurves)
+
+
+def fusionner(objs, nom):
+    """Fusionne plusieurs objets en un seul (moins d'appels de dessin dans le casque)."""
+    objs = [o for o in objs if o.type == 'MESH']
+    a = objs[0]
+    with bpy.context.temp_override(active_object=a, object=a, selected_objects=objs,
+                                   selected_editable_objects=objs):
+        bpy.ops.object.join()
+    a.name = nom
+    a.data.name = nom
+    return a
 
 
 def appliquer_modifs(ob):
@@ -289,6 +302,40 @@ def uv_cylindre(bm, v_de_z, theta0=0.0, echelle_y=1.0, nom="UVMap"):
     return uv
 
 
+def materiau_unlit(nom, image):
+    """Matériau sans éclairage (KHR_materials_unlit) : couleur de l'image telle quelle."""
+    m = bpy.data.materials.new(nom)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        if n.type != 'OUTPUT_MATERIAL':
+            nt.nodes.remove(n)
+    out = [n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'][0]
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(image), check_existing=True)
+    nt.links.new(tex.outputs["Color"], out.inputs["Surface"])
+    return m
+
+
+def uv_boite(bm, taille, nom="UVMap"):
+    """UV « boîte » : chaque face projetée selon son axe dominant, 1 unité UV = taille mètres."""
+    uv = bm.loops.layers.uv.get(nom) or bm.loops.layers.uv.new(nom)
+    bm.normal_update()
+    for f in bm.faces:
+        n = f.normal
+        k = max(range(3), key=lambda i: abs(n[i]))
+        for l in f.loops:
+            c = l.vert.co
+            if k == 2:
+                a, b = c.x, c.y
+            elif k == 1:
+                a, b = c.x, c.z
+            else:
+                a, b = c.y, c.z
+            l[uv].uv = (a / taille, b / taille)
+    return uv
+
+
 def srgb(hexa):
     """'#AABBCC' -> couleur linéaire (Blender travaille en linéaire)."""
     hexa = hexa.lstrip('#')
@@ -341,7 +388,8 @@ def compter_glb(chemin):
 
 
 # ---------------------------------------------------------------- rendu
-def studio(cible=(0, 0, 0.3), sol=True, fond=(0.50, 0.47, 0.42)):
+def studio(cible=(0, 0, 0.3), sol=True, fond=(0.50, 0.47, 0.42), echelle=1.0):
+    """Studio photo neutre. echelle > 1 pour les gros objets (lumières plus loin, plus fortes)."""
     sc = bpy.context.scene
     moteurs = [e.identifier for e in sc.render.bl_rna.properties['engine'].enum_items]
     sc.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in moteurs else 'BLENDER_EEVEE_NEXT'
@@ -376,12 +424,13 @@ def studio(cible=(0, 0, 0.3), sol=True, fond=(0.50, 0.47, 0.42)):
         ob.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
         return ob
 
-    lumiere("cle", 'AREA', (1.6, -1.8, 1.9), 150, 1.6, (1.0, 0.96, 0.9))
-    lumiere("douce", 'AREA', (-2.0, -1.0, 1.2), 60, 2.5, (0.9, 0.95, 1.0))
-    lumiere("contre", 'AREA', (0.2, 2.0, 1.6), 110, 1.2)
+    k = echelle
+    lumiere("cle", 'AREA', (1.6 * k, -1.8 * k, 1.9 * k), 150 * k * k, 1.6 * k, (1.0, 0.96, 0.9))
+    lumiere("douce", 'AREA', (-2.0 * k, -1.0 * k, 1.2 * k), 60 * k * k, 2.5 * k, (0.9, 0.95, 1.0))
+    lumiere("contre", 'AREA', (0.2 * k, 2.0 * k, 1.6 * k), 110 * k * k, 1.2 * k)
     if sol:
         bm = bmesh.new()
-        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=6)
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=6 * k)
         m = materiau("sol_studio", tuple(c * 0.45 for c in fond), rugosite=0.8)
         objet_bm("_sol_studio", bm, m, lisse=False)
 
@@ -405,3 +454,18 @@ def rendre(cam, chemin):
     Path(chemin).parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.render.render(write_still=True)
     return chemin
+
+
+def trois_vues(prefixe, cible, distance, focale=50, hauteur=None, gros_plan=None):
+    """Rendus face / 3-4 / côté (+ gros plan optionnel : (loc, cible)) → captures_vr/DATE_OBJETS_prefixe_*.png"""
+    cx, cy, cz = cible
+    h = cz + distance * 0.35 if hauteur is None else hauteur
+    vues = {
+        "face": camera(f"cam_{prefixe}_face", (cx, cy - distance, h), cible, focale),
+        "3-4": camera(f"cam_{prefixe}_34", (cx - distance * 0.68, cy - distance * 0.72, h + distance * 0.12),
+                      cible, focale),
+        "cote": camera(f"cam_{prefixe}_cote", (cx + distance, cy, h), cible, focale),
+    }
+    if gros_plan:
+        vues["gros_plan"] = camera(f"cam_{prefixe}_gp", gros_plan[0], gros_plan[1], focale)
+    return [rendre(c, DOSSIER_CAPTURES / f"{DATE_OBJETS}_{prefixe}_{n}.png") for n, c in vues.items()]

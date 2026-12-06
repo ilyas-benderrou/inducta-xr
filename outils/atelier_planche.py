@@ -22,8 +22,9 @@ def police(taille):
     return ImageFont.load_default()
 
 
-def planche(objet, titre, triangles, vues=(("face", "Face"), ("3-4", "3/4"), ("cote", "Côté"))):
-    imgs = [Image.open(CAPTURES / f"{DATE}_{objet}_{v}.png").convert("RGB") for v, _ in vues]
+def planche(objet, titre, triangles, vues=(("face", "Face"), ("3-4", "3/4"), ("cote", "Côté")), date=None):
+    date = date or (DATE if objet == "robot" else "2026-12-06")
+    imgs = [Image.open(CAPTURES / f"{date}_{objet}_{v}.png").convert("RGB") for v, _ in vues]
     w = 600
     imgs = [im.resize((w, int(im.height * w / im.width))) for im in imgs]
     h = imgs[0].height
@@ -35,7 +36,7 @@ def planche(objet, titre, triangles, vues=(("face", "Face"), ("3-4", "3/4"), ("c
     for i, (im, (_, nom)) in enumerate(zip(imgs, vues)):
         out.paste(im, (i * w, haut))
         d.text((i * w + 16, haut + 12), nom, font=police(24), fill=(80, 80, 80))
-    chemin = CAPTURES / f"{DATE}_{objet}_planche.png"
+    chemin = CAPTURES / f"{date}_{objet}_planche.png"
     out.save(chemin)
     print(chemin)
 
